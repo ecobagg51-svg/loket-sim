@@ -1,51 +1,40 @@
+import {
+  QUICK_INQUIRY_TEMPLATES,
+  pickIndonesianName,
+  pickQuickInquiryTemplate,
+} from '../data/npcDialogues';
+
 export interface QuickInquiryDef {
   id: string;
   askerName: string;
   question: string;
   options: [string, string];
   correctIndex: number;
+  staffReply?: string;
   thankReply: string;
 }
 
-export const QUICK_INQUIRIES: QuickInquiryDef[] = [
-  {
-    id: 'inq_toilet',
-    askerName: 'Ibu Sari',
-    question: 'Permisi Mas, toilet stasiun di sebelah mana ya?',
-    options: ['Lurus kiri, dekat mushola', 'Di luar gerbang parkir'],
-    correctIndex: 0,
-    thankReply: 'Oh iya, terima kasih banyak ya Mas!',
-  },
-  {
-    id: 'inq_mushola',
-    askerName: 'Pak Hendra',
-    question: 'Numpang tanya, mushola dekat peron berapa ya?',
-    options: ['Dekat Peron 1 arah timur', 'Di ruang tunggu atas'],
-    correctIndex: 0,
-    thankReply: 'Alhamdulillah jelas, makasih ya Mas!',
-  },
-  {
-    id: 'inq_atm',
-    askerName: 'Mbak Dina',
-    question: 'Maaf ganggu sebentar, mesin ATM terdekat ada di mana?',
-    options: ['Samping pintu keluar selatan', 'Di dalam gerbong kereta'],
-    correctIndex: 0,
-    thankReply: 'Siap, langsung ke sana. Makasih banyak!',
-  },
-  {
-    id: 'inq_charging',
-    askerName: 'Raka',
-    question: 'Mas, area colokan HP gratis ada di mana ya?',
-    options: ['Pojok ruang tunggu ber-AC', 'Tidak tersedia di stasiun'],
-    correctIndex: 0,
-    thankReply: 'Mantap, makasih infonya Mas!',
-  },
-];
+export const QUICK_INQUIRIES: QuickInquiryDef[] = QUICK_INQUIRY_TEMPLATES.map((t, idx) => ({
+  id: t.id,
+  askerName: idx % 2 === 0 ? 'Penumpang' : 'Pengunjung',
+  question: t.question,
+  options: t.options,
+  correctIndex: t.correctIndex,
+  staffReply: t.staffReply,
+  thankReply: t.thankReply,
+}));
 
 export function pickQuickInquiry(excludeId?: string): QuickInquiryDef {
-  const pool = excludeId ? QUICK_INQUIRIES.filter((q) => q.id !== excludeId) : QUICK_INQUIRIES;
-  const src = pool.length > 0 ? pool : QUICK_INQUIRIES;
-  return src[Math.floor(Math.random() * src.length)];
+  const tpl = pickQuickInquiryTemplate(excludeId);
+  return {
+    id: tpl.id,
+    askerName: pickIndonesianName('umum'),
+    question: tpl.question,
+    options: tpl.options,
+    correctIndex: tpl.correctIndex,
+    staffReply: tpl.staffReply,
+    thankReply: tpl.thankReply,
+  };
 }
 
 /** Gambar tekstur koin logam Rupiah (Rp500 / Rp1.000) tajam untuk CashDrawerOverlay */

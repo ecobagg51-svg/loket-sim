@@ -7,6 +7,8 @@ import type {
 } from '../types/game';
 import { STATIONS, TRAIN_CLASSES } from './ticketSystem';
 
+import { pickWrongCounterFromPool, WRONG_COUNTER_POOL } from '../data/npcDialogues';
+
 let incidentSeq = 1;
 
 export interface WrongCounterScenario {
@@ -15,33 +17,12 @@ export interface WrongCounterScenario {
   line: string;
 }
 
-export const WRONG_COUNTER_SCENARIOS: WrongCounterScenario[] = [
-  {
-    topic: 'tiket bus kota',
-    destination: 'Terminal Bus sebelah timur',
-    line: 'Permisi Mas, mau beli tiket bus kota jurusan Karanganyar di sini ya?',
-  },
-  {
-    topic: 'kirim paket ekspedisi',
-    destination: 'Loket Ekspedisi Cargo di ujung peron',
-    line: 'Mas, mau kirim dus oleh-oleh ekspedisi kilat, bayarnya di sini?',
-  },
-  {
-    topic: 'tiket angkot / shuttle',
-    destination: 'Pangkalan Shuttle depan stasiun',
-    line: 'Maaf Mas, loket shuttle bandara dan angkot arah kota sebelah mana ya?',
-  },
-  {
-    topic: 'titip helm / motor',
-    destination: 'Pos Parkir & Penitipan di halaman depan',
-    line: 'Permisi Mas, bayar penitipan motor menginap di loket ini bukan ya?',
-  },
-];
+export const WRONG_COUNTER_SCENARIOS: WrongCounterScenario[] = WRONG_COUNTER_POOL.map((item) => ({
+  ...item,
+}));
 
 export function pickWrongCounterScenario(): WrongCounterScenario {
-  return WRONG_COUNTER_SCENARIOS[
-    Math.floor(Math.random() * WRONG_COUNTER_SCENARIOS.length)
-  ];
+  return pickWrongCounterFromPool();
 }
 
 export function createOperationalIncident(

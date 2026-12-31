@@ -202,20 +202,80 @@ export function buildPassengerModel(appearance: PassengerAppearance): PassengerR
     drape.position.set(0, -0.03, 0.01);
     head.add(drape);
   } else {
+    const hairStyle = appearance.hairStyle ?? 'short';
     const hairTopGeo = track(new THREE.BoxGeometry(0.28, 0.09, 0.265));
     const hairTop = new THREE.Mesh(hairTopGeo, hairMat);
     hairTop.position.set(0, 0.305, -0.008);
     head.add(hairTop);
 
-    const hairBackGeo = track(new THREE.BoxGeometry(0.275, 0.16, 0.075));
-    const hairBack = new THREE.Mesh(hairBackGeo, hairMat);
-    hairBack.position.set(0, 0.20, -0.105);
-    head.add(hairBack);
+    if (hairStyle === 'long') {
+      const hairBackGeo = track(new THREE.BoxGeometry(0.29, 0.34, 0.09));
+      const hairBack = new THREE.Mesh(hairBackGeo, hairMat);
+      hairBack.position.set(0, 0.095, -0.108);
+      head.add(hairBack);
 
-    if (appearance.hatColor !== null) {
+      const sideLockGeo = track(new THREE.BoxGeometry(0.045, 0.22, 0.09));
+      const leftLock = new THREE.Mesh(sideLockGeo, hairMat);
+      leftLock.position.set(-0.132, 0.15, -0.015);
+      const rightLock = new THREE.Mesh(sideLockGeo, hairMat);
+      rightLock.position.set(0.132, 0.15, -0.015);
+      head.add(leftLock, rightLock);
+    } else if (hairStyle === 'medium') {
+      const hairBackGeo = track(new THREE.BoxGeometry(0.285, 0.22, 0.092));
+      const hairBack = new THREE.Mesh(hairBackGeo, hairMat);
+      hairBack.position.set(0, 0.175, -0.105);
+      head.add(hairBack);
+    } else if (hairStyle === 'bun') {
+      const hairBackGeo = track(new THREE.BoxGeometry(0.275, 0.16, 0.075));
+      const hairBack = new THREE.Mesh(hairBackGeo, hairMat);
+      hairBack.position.set(0, 0.20, -0.105);
+      head.add(hairBack);
+
+      const bunGeo = track(new THREE.SphereGeometry(0.082, 8, 6));
+      const bun = new THREE.Mesh(bunGeo, hairMat);
+      bun.position.set(0, 0.22, -0.17);
+      head.add(bun);
+    } else {
+      const hairBackGeo = track(new THREE.BoxGeometry(0.275, 0.16, 0.075));
+      const hairBack = new THREE.Mesh(hairBackGeo, hairMat);
+      hairBack.position.set(0, 0.20, -0.105);
+      head.add(hairBack);
+    }
+
+    const headwear =
+      appearance.headwearType ?? (appearance.hatColor !== null ? 'cap' : 'none');
+
+    if (headwear === 'peci') {
+      const peciMat = track(
+        new THREE.MeshStandardMaterial({ color: 0x161618, roughness: 0.92 }),
+      );
+      const peciGeo = track(new THREE.BoxGeometry(0.274, 0.105, 0.272));
+      const peci = new THREE.Mesh(peciGeo, peciMat);
+      peci.position.set(0, 0.34, -0.005);
+      head.add(peci);
+    } else if (headwear === 'beanie') {
+      const beanieMat = track(
+        new THREE.MeshStandardMaterial({
+          color: appearance.hatColor ?? 0x455361,
+          roughness: 0.9,
+        }),
+      );
+      const crown = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.285, 0.10, 0.275)),
+        beanieMat,
+      );
+      crown.position.set(0, 0.34, -0.005);
+      head.add(crown);
+      const fold = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.294, 0.036, 0.284)),
+        beanieMat,
+      );
+      fold.position.set(0, 0.298, -0.005);
+      head.add(fold);
+    } else if (headwear === 'cap' || appearance.hatColor !== null) {
       const hatMat = track(
         new THREE.MeshStandardMaterial({
-          color: appearance.hatColor,
+          color: appearance.hatColor ?? 0x22362e,
           roughness: 0.85,
         }),
       );
@@ -246,8 +306,11 @@ export function buildPassengerModel(appearance: PassengerAppearance): PassengerR
     head.add(leftRim, rightRim, bridge);
   }
 
-  // Optional bag (backpack or tote)
-  if (appearance.hasBag) {
+  // Optional bag (backpack, shoulder tote, or rolling cabin suitcase)
+  const resolvedBagStyle =
+    appearance.bagStyle ?? (appearance.hasBag ? 'backpack' : 'none');
+
+  if (resolvedBagStyle === 'backpack') {
     const bagGeo = track(new THREE.BoxGeometry(0.28, 0.34, 0.14));
     const bag = new THREE.Mesh(bagGeo, bagMat);
     bag.position.set(0, 0.24, -0.19);
@@ -258,6 +321,89 @@ export function buildPassengerModel(appearance: PassengerAppearance): PassengerR
     const pocket = new THREE.Mesh(pocketGeo, shirtMat);
     pocket.position.set(0, 0.16, -0.27);
     body.add(pocket);
+  } else if (resolvedBagStyle === 'tote') {
+    const sideSign = appearance.hasUmbrella || !appearance.hasBasket ? 1 : -1;
+    const toteX = 0.26 * sideSign;
+    const toteBody = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.08, 0.24, 0.22)),
+      bagMat,
+    );
+    toteBody.position.set(toteX, 0.02, 0.02);
+    toteBody.castShadow = true;
+    body.add(toteBody);
+
+    const strap = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.03, 0.32, 0.03)),
+      bagMat,
+    );
+    strap.position.set(toteX * 0.92, 0.26, 0.02);
+    body.add(strap);
+  } else if (resolvedBagStyle === 'suitcase') {
+    const suitX = appearance.baggageType === 'sepeda_lipat' ? 0.37 : -0.37;
+    const suitGroup = new THREE.Group();
+    suitGroup.position.set(suitX, 0, 0.05);
+    root.add(suitGroup);
+
+    const handleMat = track(
+      new THREE.MeshStandardMaterial({ color: 0x26292c, roughness: 0.45, metalness: 0.6 }),
+    );
+    const shell = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.24, 0.38, 0.15)),
+      bagMat,
+    );
+    shell.position.y = 0.22;
+    shell.castShadow = true;
+    suitGroup.add(shell);
+
+    const wheelGeo = track(new THREE.CylinderGeometry(0.022, 0.022, 0.025, 8));
+    [-0.07, 0.07].forEach((wx) => {
+      const wheel = new THREE.Mesh(wheelGeo, handleMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.022, 0);
+      suitGroup.add(wheel);
+    });
+
+    const pole = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.09, 0.24, 0.02)),
+      handleMat,
+    );
+    pole.position.set(0, 0.52, -0.02);
+    suitGroup.add(pole);
+
+    const grip = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.12, 0.025, 0.03)),
+      handleMat,
+    );
+    grip.position.set(0, 0.64, -0.02);
+    suitGroup.add(grip);
+  }
+
+  // Railfan compact camera on neck strap
+  if (
+    appearance.ageProfile === 'railfan' &&
+    !appearance.isScoutOrTour &&
+    !appearance.eventOutfit
+  ) {
+    const camMat = track(
+      new THREE.MeshStandardMaterial({ color: 0x212426, roughness: 0.45, metalness: 0.5 }),
+    );
+    const lensMat = track(
+      new THREE.MeshStandardMaterial({ color: 0xbac2c7, roughness: 0.3, metalness: 0.75 }),
+    );
+    const camBody = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.095, 0.06, 0.045)),
+      camMat,
+    );
+    camBody.position.set(0, 0.34, 0.148);
+    body.add(camBody);
+
+    const camLens = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.022, 0.022, 0.035, 8)),
+      lensMat,
+    );
+    camLens.rotation.x = Math.PI / 2;
+    camLens.position.set(0, 0.34, 0.178);
+    body.add(camLens);
   }
 
   // Optional woven market basket carried by Ibu Pedagang

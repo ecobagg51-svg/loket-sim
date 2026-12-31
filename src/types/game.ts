@@ -532,6 +532,11 @@ export interface PassengerAppearance {
   scarfColor?: number;
   // Phase 12 scout/study-tour visual flag
   isScoutOrTour?: boolean;
+  // Enhanced NPC visual variety
+  headwearType?: 'none' | 'cap' | 'peci' | 'beanie';
+  hairStyle?: 'short' | 'medium' | 'long' | 'bun';
+  bagStyle?: 'none' | 'backpack' | 'tote' | 'suitcase';
+  ageProfile?: 'pelajar' | 'pekerja' | 'ibu_rt' | 'lansia' | 'railfan';
 }
 
 export interface RegularRelation {
@@ -704,6 +709,9 @@ export interface PassengerOrder {
   isWrongDateTicket?: boolean;
   wrongDateLabel?: string;
   isGoShow?: boolean;
+  // Enhanced natural dialogue fields
+  dialogLine?: string;
+  contextualNoteLine?: string;
 }
 
 export interface TicketDraft {
@@ -930,6 +938,8 @@ export interface SaveData {
   platformSafetyReports?: number;
   // First-time onboarding tutorial state (false on new save, true safely for existing saves)
   hasCompletedTutorial?: boolean;
+  // Optional player/staff name chosen in NewGameModal
+  staffName?: string;
 }
 
 export interface FeedbackMessage {

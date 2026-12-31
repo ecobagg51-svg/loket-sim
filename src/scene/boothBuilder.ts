@@ -304,25 +304,27 @@ export function buildStationBooth(
   // Ceiling
   addBox(booth, 3.9, 0.12, 3.0, ceilingMat, 0, 2.81, 0.55, false, false);
 
-  // Side Walls
-  addBox(booth, 0.14, 0.96, 2.8, wallGreenMat, -1.85, 0.48, 0.55, false, true);
-  addBox(booth, 0.14, 1.82, 2.8, wallCreamMat, -1.85, 1.87, 0.55, false, true);
-  addBox(booth, 0.18, 0.06, 2.8, darkWoodMat, -1.83, 0.96, 0.55);
+  // Side Walls (flush with front & back walls without corner overlap)
+  addBox(booth, 0.14, 0.96, 2.59, wallGreenMat, -1.85, 0.48, 0.555, false, true);
+  addBox(booth, 0.14, 1.82, 2.59, wallCreamMat, -1.85, 1.87, 0.555, false, true);
+  addBox(booth, 0.18, 0.06, 2.59, darkWoodMat, -1.83, 0.96, 0.555);
 
-  addBox(booth, 0.14, 0.96, 2.8, wallGreenMat, 1.85, 0.48, 0.55, false, true);
-  addBox(booth, 0.14, 1.82, 2.8, wallCreamMat, 1.85, 1.87, 0.55, false, true);
-  addBox(booth, 0.18, 0.06, 2.8, darkWoodMat, 1.83, 0.96, 0.55);
+  addBox(booth, 0.14, 0.96, 2.59, wallGreenMat, 1.85, 0.48, 0.555, false, true);
+  addBox(booth, 0.14, 1.82, 2.59, wallCreamMat, 1.85, 1.87, 0.555, false, true);
+  addBox(booth, 0.18, 0.06, 2.59, darkWoodMat, 1.83, 0.96, 0.555);
 
-  // Back wall
-  addBox(booth, 3.8, 0.96, 0.14, wallGreenMat, 0, 0.48, 1.92);
-  addBox(booth, 3.8, 1.82, 0.14, wallCreamMat, 0, 1.87, 1.92);
-  addBox(booth, 3.8, 0.06, 0.18, darkWoodMat, 0, 0.96, 1.90);
+  // Back wall (z = 1.85..1.99) + wainscot trim terpisah di kiri/kanan bukaan pintu (-0.85..0.21)
+  addBox(booth, 3.84, 0.96, 0.14, wallGreenMat, 0, 0.48, 1.92);
+  addBox(booth, 3.84, 1.82, 0.14, wallCreamMat, 0, 1.87, 1.92);
+  addBox(booth, 0.92, 0.06, 0.16, darkWoodMat, -1.32, 0.96, 1.88);
+  addBox(booth, 1.56, 0.06, 0.16, darkWoodMat, 1.00, 0.96, 1.88);
 
-  // Subtle floor baseboard trims for grounded corner AO depth
-  addBox(booth, 0.04, 0.08, 2.8, darkWoodMat, -1.76, 0.04, 0.55, false, true);
-  addBox(booth, 0.04, 0.08, 2.8, darkWoodMat, 1.76, 0.04, 0.55, false, true);
-  addBox(booth, 3.6, 0.08, 0.04, darkWoodMat, 0, 0.04, 1.83, false, true);
-  addBox(booth, 3.6, 0.08, 0.04, darkWoodMat, 0, 0.04, -0.73, false, true);
+  // Subtle floor baseboard trims (trimmed flush at corners & split around back door opening)
+  addBox(booth, 0.04, 0.08, 2.51, darkWoodMat, -1.76, 0.04, 0.555, false, true);
+  addBox(booth, 0.04, 0.08, 2.51, darkWoodMat, 1.76, 0.04, 0.555, false, true);
+  addBox(booth, 0.92, 0.08, 0.04, darkWoodMat, -1.32, 0.04, 1.83, false, true);
+  addBox(booth, 1.56, 0.08, 0.04, darkWoodMat, 1.00, 0.04, 1.83, false, true);
+  addBox(booth, 3.56, 0.08, 0.04, darkWoodMat, 0, 0.04, -0.72, false, true);
 
   // Front Wall around window opening (opening: x=-1.05..1.05, y=0.96..2.02)
   addBox(booth, 3.8, 0.96, 0.16, wallGreenMat, 0, 0.48, -0.82, true, true);
@@ -490,6 +492,9 @@ export function buildStationBooth(
       emissive: 0xffffff,
       emissiveIntensity: 0.38,
       roughness: 0.25,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
   );
 
@@ -499,10 +504,10 @@ export function buildStationBooth(
   // Display body
   const monBody = addBox(monitorGroup, 0.52, 0.35, 0.05, pcPlasticMat, 0, 0.29, 0.0, true, true);
   addBox(monitorGroup, 0.48, 0.31, 0.018, steelDarkMat, 0, 0.29, 0.022);
-  // Screen plane
+  // Screen plane (offset >= 0.014 di depan bezel untuk cegah Z-fighting)
   const monScreenGeo = track(new THREE.PlaneGeometry(0.45, 0.285));
   const monScreen = new THREE.Mesh(monScreenGeo, screenMat);
-  monScreen.position.set(0, 0.29, 0.032);
+  monScreen.position.set(0, 0.29, 0.039);
   monitorGroup.add(monScreen);
   // Matte rubber desk mat under keyboard & mouse
   addBox(monitorGroup, 0.56, 0.004, 0.22, rubberMat, 0.06, 0.002, 0.22, false, true);
@@ -551,9 +556,18 @@ export function buildStationBooth(
   stickyTex.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
   const stickyMesh = new THREE.Mesh(
     track(new THREE.PlaneGeometry(0.115, 0.115)),
-    track(new THREE.MeshStandardMaterial({ map: stickyTex, roughness: 0.85, side: THREE.DoubleSide })),
+    track(
+      new THREE.MeshStandardMaterial({
+        map: stickyTex,
+        roughness: 0.85,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    ),
   );
-  stickyMesh.position.set(0.17, 0.425, 0.04);
+  stickyMesh.position.set(0.17, 0.425, 0.042);
   stickyMesh.rotation.z = -0.05;
   monitorGroup.add(stickyMesh);
   tagClickable(stickyMesh, 'sticky_note');
@@ -724,10 +738,13 @@ export function buildStationBooth(
         emissive: 0xffffff,
         emissiveIntensity: 0.45,
         roughness: 0.25,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
       }),
     ),
   );
-  queueScreen.position.z = 0.016;
+  queueScreen.position.z = 0.025;
   queueDisplayGroup.add(queueScreen);
 
   // Booth Status Indicator LED above window top frame
@@ -851,11 +868,14 @@ export function buildStationBooth(
       emissive: 0xffffff,
       emissiveIntensity: 0.25,
       roughness: 0.28,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
   );
   const qrisScreenGeo = track(new THREE.PlaneGeometry(0.185, 0.25));
   const qrisScreen = new THREE.Mesh(qrisScreenGeo, qrisScreenMat);
-  qrisScreen.position.set(0, 0.158, 0.006);
+  qrisScreen.position.set(0, 0.158, 0.014);
   qrisScreen.rotation.x = -0.18;
   qrisGroup.add(qrisScreen);
 
@@ -1120,9 +1140,17 @@ export function buildStationBooth(
   addBox(deskRadioGroup, 0.24, 0.14, 0.11, woodMat, 0, 0.07, 0, true, true);
   const radioFace = new THREE.Mesh(
     track(new THREE.PlaneGeometry(0.215, 0.105)),
-    track(new THREE.MeshStandardMaterial({ map: miniRadioTex, roughness: 0.45 })),
+    track(
+      new THREE.MeshStandardMaterial({
+        map: miniRadioTex,
+        roughness: 0.45,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    ),
   );
-  radioFace.position.set(0, 0.072, 0.057);
+  radioFace.position.set(0, 0.072, 0.066);
   deskRadioGroup.add(radioFace);
   const radioLedMat = track(
     new THREE.MeshStandardMaterial({
@@ -1393,9 +1421,17 @@ export function buildStationBooth(
   addBox(frameGroup, 0.18, 0.145, 0.018, darkWoodMat, 0, 0.078, 0, true, true);
   const framePhoto = new THREE.Mesh(
     track(new THREE.PlaneGeometry(0.148, 0.114)),
-    track(new THREE.MeshStandardMaterial({ map: frameTex, roughness: 0.55 })),
+    track(
+      new THREE.MeshStandardMaterial({
+        map: frameTex,
+        roughness: 0.55,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    ),
   );
-  framePhoto.position.set(0, 0.078, 0.011);
+  framePhoto.position.set(0, 0.078, 0.020);
   frameGroup.add(framePhoto);
 
   // ==================== DEKORASI 17 AGUSTUS (MERAH-PUTIH) ====================
@@ -1544,13 +1580,21 @@ export function buildStationBooth(
   tagClickable(clockProxy, 'wall_clock');
   let clockWobbleTimer = 0;
 
-  // Schedule board on right wall
+  // Schedule board on right wall (offset 0.015 dari bingkai & polygonOffset)
   const boardFrame = addBox(booth, 0.04, 1.08, 0.86, darkWoodMat, 1.76, 1.56, -0.14);
   const boardFaceGeo = track(new THREE.PlaneGeometry(0.78, 0.98));
-  const boardFaceMat = track(new THREE.MeshStandardMaterial({ map: scheduleTex, roughness: 0.72 }));
+  const boardFaceMat = track(
+    new THREE.MeshStandardMaterial({
+      map: scheduleTex,
+      roughness: 0.72,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
   const boardFace = new THREE.Mesh(boardFaceGeo, boardFaceMat);
   boardFace.rotation.y = -Math.PI / 2;
-  boardFace.position.set(1.735, 1.56, -0.14);
+  boardFace.position.set(1.724, 1.56, -0.14);
   booth.add(boardFace);
   void boardFrame;
 
@@ -1564,13 +1608,16 @@ export function buildStationBooth(
       emissive: 0x16241d,
       emissiveMap: splitFlapBoard.texture,
       emissiveIntensity: 0.45,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
   );
   addBox(booth, 0.045, 0.42, 0.84, steelDarkMat, 1.76, 2.34, -0.14);
   const indoorFlapGeo = track(new THREE.PlaneGeometry(0.78, 0.37));
   const indoorFlap = new THREE.Mesh(indoorFlapGeo, flapFaceMat);
   indoorFlap.rotation.y = -Math.PI / 2;
-  indoorFlap.position.set(1.732, 2.34, -0.14);
+  indoorFlap.position.set(1.722, 2.34, -0.14);
   booth.add(indoorFlap);
 
   // Weekly Satisfaction Rating Board on left booth wall (clickable)
@@ -1608,10 +1655,18 @@ export function buildStationBooth(
   const ratingFrame = addBox(booth, 0.04, 0.56, 0.72, darkWoodMat, -1.75, 1.54, -0.34);
   const ratingFace = new THREE.Mesh(
     track(new THREE.PlaneGeometry(0.64, 0.48)),
-    track(new THREE.MeshStandardMaterial({ map: ratingTex, roughness: 0.65 })),
+    track(
+      new THREE.MeshStandardMaterial({
+        map: ratingTex,
+        roughness: 0.65,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    ),
   );
   ratingFace.rotation.y = Math.PI / 2;
-  ratingFace.position.set(-1.725, 1.54, -0.34);
+  ratingFace.position.set(-1.714, 1.54, -0.34);
   booth.add(ratingFace);
   tagClickable(ratingFace, 'rating_board');
   void ratingFrame;
@@ -1705,7 +1760,7 @@ export function buildStationBooth(
   addBox(platform, 1.66, 0.84, 0.08, steelDarkMat, 1.48, 2.46, -2.95);
   const outdoorFlapGeo = track(new THREE.PlaneGeometry(1.56, 0.76));
   const outdoorFlap = new THREE.Mesh(outdoorFlapGeo, flapFaceMat);
-  outdoorFlap.position.set(1.48, 2.46, -2.905);
+  outdoorFlap.position.set(1.48, 2.46, -2.894);
   platform.add(outdoorFlap);
 
   // Wooden platform bench
@@ -1971,30 +2026,31 @@ export function buildStationBooth(
   const deskProps = buildDeskProps(booth, DESK_TOP_Y, maxAnisotropy, tagClickable);
 
   // ==================== 360° BACK WALL INTERIOR (BEHIND PLAYER) ====================
-  // Wainscot wood trim along back wall
-  addBox(booth, 3.74, 0.06, 0.18, darkWoodMat, 0, 0.96, 1.88);
-
   // 1. Pintu Keluar Loket (center-left of back wall, z = 1.85)
-  addBox(booth, 1.06, 2.18, 0.10, darkWoodMat, -0.32, 1.09, 1.85);
+  // Kusen 3 bagian (tiang kiri, tiang kanan, ambang atas) — bukan kotak solid agar tidak coplanar dengan daun pintu!
+  addBox(booth, 0.06, 2.18, 0.14, darkWoodMat, -0.82, 1.09, 1.835); // Kusen kiri (x = -0.85..-0.79)
+  addBox(booth, 0.06, 2.18, 0.14, darkWoodMat, 0.18, 1.09, 1.835); // Kusen kanan (x = 0.15..0.21)
+  addBox(booth, 1.06, 0.10, 0.14, darkWoodMat, -0.32, 2.13, 1.835); // Ambang atas (y = 2.08..2.18)
+
   const backDoorPivot = new THREE.Group();
-  backDoorPivot.position.set(-0.79, 0, 1.83); // Hinged on left edge
+  backDoorPivot.position.set(-0.79, 0, 1.805); // Hinged on left jamb, offset 0.02+ dari dinding belakang
   booth.add(backDoorPivot);
 
-  const doorBody = addBox(backDoorPivot, 0.94, 2.08, 0.06, woodMat, 0.47, 1.04, 0, true, true);
-  // Inset wood panels
-  addBox(backDoorPivot, 0.68, 0.62, 0.075, darkWoodMat, 0.47, 0.50, 0);
+  const doorBody = addBox(backDoorPivot, 0.936, 2.075, 0.05, woodMat, 0.47, 1.0375, 0, true, true);
+  // Inset wood panel (offset 0.015 di depan daun pintu, tidak tembus dinding belakang)
+  addBox(backDoorPivot, 0.68, 0.62, 0.02, darkWoodMat, 0.47, 0.50, -0.030);
   // Frosted upper window pane on door
   const doorGlassMat = track(
     new THREE.MeshStandardMaterial({ color: 0xcbe0de, roughness: 0.25, metalness: 0.1 }),
   );
-  addBox(backDoorPivot, 0.52, 0.64, 0.072, doorGlassMat, 0.47, 1.48, 0);
+  addBox(backDoorPivot, 0.52, 0.64, 0.072, doorGlassMat, 0.47, 1.48, -0.004);
   // Brass door handle (clickable to exit for break!)
-  const handleBackPlate = addBox(backDoorPivot, 0.06, 0.18, 0.02, brassMat, 0.80, 0.98, -0.045);
-  const handleLever = addBox(backDoorPivot, 0.13, 0.028, 0.032, brassMat, 0.76, 0.98, -0.07);
+  const handleBackPlate = addBox(backDoorPivot, 0.06, 0.18, 0.018, brassMat, 0.80, 0.98, -0.034);
+  const handleLever = addBox(backDoorPivot, 0.13, 0.028, 0.032, brassMat, 0.76, 0.98, -0.058);
   void handleBackPlate;
   void handleLever;
 
-  // Enamel door sign "KELUAR · ISTIRAHAT"
+  // Enamel door sign "PINTU KELUAR · Klik untuk Istirahat"
   const backDoorSignCanvas = document.createElement('canvas');
   backDoorSignCanvas.width = 256;
   backDoorSignCanvas.height = 96;
@@ -2015,9 +2071,17 @@ export function buildStationBooth(
   backDoorSignTex.colorSpace = THREE.SRGBColorSpace;
   const backDoorSign = new THREE.Mesh(
     track(new THREE.PlaneGeometry(0.56, 0.21)),
-    track(new THREE.MeshStandardMaterial({ map: backDoorSignTex, roughness: 0.45 })),
+    track(
+      new THREE.MeshStandardMaterial({
+        map: backDoorSignTex,
+        roughness: 0.45,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    ),
   );
-  backDoorSign.position.set(0.47, 1.94, -0.042);
+  backDoorSign.position.set(0.47, 1.94, -0.043);
   backDoorSign.rotation.y = Math.PI;
   backDoorPivot.add(backDoorSign);
 
@@ -2030,9 +2094,7 @@ export function buildStationBooth(
   tagClickable(doorBody, 'back_door');
   tagClickable(backDoorProxy, 'back_door');
 
-  // 2. Papan Jadwal / SOP Kecil (tepat 1 jam dinding berada di atas jendela depan)
-
-  // 3. Papan Jadwal / SOP Kecil (right side of door on back wall)
+  // 2. Papan Jadwal / SOP Kecil (right side of door on back wall, offset + polygonOffset anti Z-fighting)
   const sopCanvas = document.createElement('canvas');
   sopCanvas.width = 256;
   sopCanvas.height = 320;
@@ -2062,12 +2124,20 @@ export function buildStationBooth(
   });
   const sopTex = track(new THREE.CanvasTexture(sopCanvas));
   sopTex.colorSpace = THREE.SRGBColorSpace;
-  addBox(booth, 0.56, 0.68, 0.035, darkWoodMat, 0.58, 1.62, 1.84);
+  addBox(booth, 0.56, 0.68, 0.035, darkWoodMat, 0.58, 1.62, 1.835);
   const sopFace = new THREE.Mesh(
     track(new THREE.PlaneGeometry(0.49, 0.61)),
-    track(new THREE.MeshStandardMaterial({ map: sopTex, roughness: 0.72 })),
+    track(
+      new THREE.MeshStandardMaterial({
+        map: sopTex,
+        roughness: 0.72,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    ),
   );
-  sopFace.position.set(0.58, 1.62, 1.818);
+  sopFace.position.set(0.58, 1.62, 1.803);
   sopFace.rotation.y = Math.PI;
   booth.add(sopFace);
 
@@ -2117,7 +2187,7 @@ export function buildStationBooth(
 
   // 5. Gantungan Tas & Jaket Seragam (back-left wall)
   const rackGroup = new THREE.Group();
-  rackGroup.position.set(-1.32, 1.56, 1.82);
+  rackGroup.position.set(-1.32, 1.56, 1.815);
   booth.add(rackGroup);
   addBox(rackGroup, 0.68, 0.10, 0.04, darkWoodMat, 0, 0, 0);
   [-0.22, 0, 0.22].forEach((hx) => {

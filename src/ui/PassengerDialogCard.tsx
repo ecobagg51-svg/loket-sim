@@ -61,6 +61,9 @@ export function PassengerDialogCard({
     if (order.serviceType === 'wrong_counter') {
       return <>“{order.greeting}”</>;
     }
+    if (order.dialogLine) {
+      return <>“{order.dialogLine}”</>;
+    }
     if (order.serviceType === 'topup') {
       return (
         <>
@@ -148,7 +151,7 @@ export function PassengerDialogCard({
   }
 
   return (
-    <aside className="pointer-events-auto fixed top-[112px] left-1/2 z-20 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 animate-panel-in rounded-xl border border-[#c58a2c]/45 bg-[#f4efe4] px-4 py-2.5 text-[#182620] shadow-lg sm:top-[104px] landscape:top-[102px] landscape:max-w-sm">
+    <aside className="pointer-events-auto fixed top-[112px] left-1/2 z-20 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 animate-panel-in rounded-xl border border-[#c58a2c]/45 bg-[#f4efe4] px-4 py-2.5 text-[#182620] shadow-lg sm:top-[104px] landscape:top-[96px] landscape:max-h-[calc(100vh-114px)] landscape:max-w-sm landscape:overflow-y-auto">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-semibold text-xs text-[#1e332b] sm:text-sm">
@@ -226,6 +229,9 @@ export function PassengerDialogCard({
       </div>
 
       <p className="mt-1 text-xs leading-snug text-[#273831] sm:text-[13px]">{renderMessage()}</p>
+      {order.contextualNoteLine && !order.isTourist && (
+        <p className="mt-0.5 text-[11px] leading-snug text-[#4d5d55]">{order.contextualNoteLine}</p>
+      )}
       {order.isStudyTourGroup && order.rosterNames && order.rosterNames.length > 0 && (
         <div className="mt-1.5 rounded-lg border border-[#c58a2c]/35 bg-[#ebe2cf] px-2.5 py-1 text-[10px] text-[#2c3f36]">
           <span className="font-bold">Daftar Peserta ({order.rosterNames.length}): </span>

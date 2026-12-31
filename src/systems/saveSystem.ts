@@ -51,8 +51,15 @@ const VALID_RANKS: CareerRank[] = [
 
 const VALID_STATIONS: StationId[] = ['pinggiran', 'menengah', 'hub'];
 
-export function createNewSave(settings: GameSettings = DEFAULT_SETTINGS): SaveData {
+export function createNewSave(
+  settings: GameSettings = DEFAULT_SETTINGS,
+  options?: {
+    staffName?: string;
+    hasCompletedTutorial?: boolean;
+  },
+): SaveData {
   const year1Mod = generateYearlyEventModifiers(1);
+  const cleanName = options?.staffName?.trim().slice(0, 24) || 'Petugas';
   return {
     version: 8,
     year: 1,
@@ -111,7 +118,8 @@ export function createNewSave(settings: GameSettings = DEFAULT_SETTINGS): SaveDa
     collectedGreetingCards: [],
     windowBlindClosed: false,
     platformSafetyReports: 0,
-    hasCompletedTutorial: false,
+    hasCompletedTutorial: options?.hasCompletedTutorial ?? false,
+    staffName: cleanName,
   };
 }
 
@@ -483,6 +491,10 @@ export function loadSaveData(): SaveData | null {
         typeof parsed.hasCompletedTutorial === 'boolean'
           ? parsed.hasCompletedTutorial
           : true,
+      staffName:
+        typeof parsed.staffName === 'string' && parsed.staffName.trim().length > 0
+          ? parsed.staffName.trim().slice(0, 24)
+          : 'Petugas',
     };
   } catch {
     return null;

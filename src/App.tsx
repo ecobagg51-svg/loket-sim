@@ -10,6 +10,7 @@ import { setHapticsEnabled, triggerHaptic } from './systems/hapticSystem';
 import {
   advanceToNextDay,
   formatClockTime,
+  formatFullDate,
   formatShortDate,
   getCalendarInfo,
 } from './systems/calendarSystem';
@@ -209,6 +210,7 @@ import { QrisOverlay } from './ui/QrisOverlay';
 import { Toast } from './ui/Toast';
 import { ShiftSummaryModal } from './ui/ShiftSummaryModal';
 import { MainMenu } from './ui/MainMenu';
+import { NewGameModal, type NewGameConfig } from './ui/NewGameModal';
 import { PhoneModal } from './ui/PhoneModal';
 import { SettingsModal } from './ui/SettingsModal';
 import { PayslipModal } from './ui/PayslipModal';
@@ -538,6 +540,10 @@ export default function App() {
   const [hasCompletedTutorial, setHasCompletedTutorial] = useState<boolean>(
     initialLoaded?.hasCompletedTutorial ?? true,
   );
+  const [staffName, setStaffName] = useState<string>(
+    initialLoaded?.staffName ?? 'Petugas',
+  );
+  const [newGameModalOpen, setNewGameModalOpen] = useState<boolean>(false);
   const [tutorialStepIndex, setTutorialStepIndex] = useState<number | null>(() =>
     initialLoaded && initialLoaded.hasCompletedTutorial === false ? 0 : null,
   );
@@ -668,6 +674,7 @@ export default function App() {
     lockerOpen ||
     quickGuideOpen ||
     stampBookOpen ||
+    newGameModalOpen ||
     showPayslipModal;
 
   // Refs for latest state inside Three.js callbacks
@@ -826,6 +833,7 @@ export default function App() {
         windowBlindClosed,
         platformSafetyReports,
         hasCompletedTutorial,
+        staffName,
         ...overrides,
       };
       writeSaveData(data);
@@ -889,6 +897,7 @@ export default function App() {
       windowBlindClosed,
       platformSafetyReports,
       hasCompletedTutorial,
+      staffName,
     ],
   );
 
@@ -3352,10 +3361,23 @@ export default function App() {
     });
   };
 
-  const handleNewGame = () => {
-    const fresh = createNewSave(settings);
+  const handleNewGame = (config: NewGameConfig) => {
+    const nextSettings: GameSettings = {
+      ...settings,
+      shiftDurationMinutes: config.shiftDurationMinutes,
+      orderAssistMode: config.orderAssistMode,
+      graphicsQuality: config.graphicsQuality,
+      textSize: config.textSize,
+    };
+    const tutorialCompleted = !config.enableTutorial;
+    const fresh = createNewSave(nextSettings, {
+      staffName: config.staffName,
+      hasCompletedTutorial: tutorialCompleted,
+    });
     writeSaveData(fresh);
     setSavedData(fresh);
+    setSettings(fresh.settings);
+    setStaffName(fresh.staffName ?? 'Petugas');
     setPersonalBalance(fresh.personalBalance);
     setTotalShiftsCompleted(0);
     setTotalAccuracySum(0);
@@ -3388,7 +3410,9 @@ export default function App() {
     setCollectedGreetingCards([]);
     setWindowBlindClosed(false);
     setPlatformSafetyReports(0);
-    setHasCompletedTutorial(false);
+    setHasCompletedTutorial(tutorialCompleted);
+    setNewGameModalOpen(false);
+    sceneRef.current?.setGraphicsQuality(config.graphicsQuality);
     sceneRef.current?.setDecorations([]);
     sceneRef.current?.setStationVariant('pinggiran');
     sceneRef.current?.setWindowBlindClosed(false);
@@ -3401,7 +3425,7 @@ export default function App() {
         fresh.totalTicketsSold,
         fresh.settings,
         fresh.yearlyModifiers,
-        false,
+        tutorialCompleted,
       );
     });
   };
@@ -3603,6 +3627,7 @@ export default function App() {
     clearSaveData();
     const freshMod = generateYearlyEventModifiers(1);
     setSavedData(null);
+    setStaffName('Petugas');
     setYear(1);
     setDayOfYear(1);
     setBalance(250000);
@@ -3755,6 +3780,7 @@ export default function App() {
     setPlatformSafetyReports(restored.platformSafetyReports ?? 0);
     const importedTutDone = restored.hasCompletedTutorial ?? true;
     setHasCompletedTutorial(importedTutDone);
+    setStaffName(restored.staffName ?? 'Petugas');
     setTutorialStepIndex(importedTutDone ? null : 0);
     soundEngine.playComplete();
     showFeedback('Save Dipulihkan', `Tahun ${restored.year}, Hari ${restored.dayOfYear} aktif.`);
@@ -4320,7 +4346,12 @@ export default function App() {
       setQuickInquiryCount(nextCount);
       setMood((m) => clampMood(m + 5));
       persistCurrentSave({ quickInquiryCount: nextCount });
-      showFeedback('Terima Kasih!', `${activeQuickInquiry.thankReply} (+5 mood)`);
+      showFeedback(
+        'Arahan Tepat! (+5 mood)',
+        activeQuickInquiry.staffReply
+          ? `Petugas: “${activeQuickInquiry.staffReply}” — Penumpang: “${activeQuickInquiry.thankReply}”`
+          : activeQuickInquiry.thankReply,
+      );
     } else {
       showFeedback(
         'Arahan Dikoreksi Rekan',
@@ -4609,10 +4640,12 @@ export default function App() {
         ? ` ${LOST_ITEM_LABELS[activeOrder.willLeaveLostItem]} tertinggal di kaca!`
         : '';
 
+    const isCleanTransaction =
+      record.accuracyPercent === 100 && !tornMissed && !counterfeitMissed;
     showFeedback(
       `Akurasi ${record.accuracyPercent}% · ${amountText}${prioHint}`,
-      `${activeOrder.closingThanks} ${record.accuracyPercent < 100 || tornMissed || counterfeitMissed ? record.friendlyNote : ''}${extraHint}`.trim(),
-      record.accuracyPercent === 100 && !tornMissed && !counterfeitMissed ? 'positive' : 'gentle',
+      `${isCleanTransaction ? activeOrder.closingThanks : record.friendlyNote}${extraHint}`.trim(),
+      isCleanTransaction ? 'positive' : 'gentle',
     );
 
     const isDoubleSlide =
@@ -5038,7 +5071,7 @@ export default function App() {
           )}
 
           {!isOnBreak && !anyModalOpen && activeQuickInquiry && (
-            <div className="fixed bottom-24 left-1/2 z-30 w-[calc(100vw-24px)] max-w-sm -translate-x-1/2 rounded-2xl border border-[#c58a2c]/70 bg-[#15241e]/95 p-3 text-[#f4efe4] shadow-2xl">
+            <div className="fixed bottom-24 left-1/2 z-30 w-[calc(100vw-24px)] max-w-sm -translate-x-1/2 rounded-2xl border border-[#c58a2c]/70 bg-[#15241e]/95 p-3 text-[#f4efe4] shadow-2xl landscape:bottom-4">
               <div className="mb-1 flex items-center justify-between gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#e8c468]">
                   Numpang Tanya · {activeQuickInquiry.askerName}
@@ -5100,14 +5133,32 @@ export default function App() {
           careerRank={careerRank}
           personalBalance={personalBalance}
           activeStationName={activeStation.name}
+          staffName={staffName}
           legacyCount={legacyCount}
           onContinue={handleContinue}
-          onNewGame={handleNewGame}
+          onNewGame={() => {
+            soundEngine.unlock();
+            soundEngine.playClick();
+            setNewGameModalOpen(true);
+          }}
           onOpenSettings={() => setSettingsOpen(true)}
           confirmingReset={confirmingReset}
           onTriggerReset={() => setConfirmingReset(true)}
           onCancelReset={() => setConfirmingReset(false)}
           onResetConfirm={handleResetConfirm}
+        />
+      )}
+
+      {screen === 'menu' && newGameModalOpen && (
+        <NewGameModal
+          hasSave={Boolean(savedData)}
+          savedLabel={savedCalendar ? formatFullDate(savedCalendar) : null}
+          initialStaffName={staffName}
+          onCancel={() => {
+            soundEngine.playClick();
+            setNewGameModalOpen(false);
+          }}
+          onConfirmStart={handleNewGame}
         />
       )}
 

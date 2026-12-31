@@ -55,6 +55,20 @@ import {
   TOURIST_SHIRTS,
   TOURIST_SKIN_COLORS,
 } from './touristSystem';
+import {
+  TORN_BILL_NOTES,
+  buildRefundDialogLine,
+  buildRescheduleDialogLine,
+  buildTicketDialogLine,
+  buildTopupDialogLine,
+  buildUpgradeDialogLine,
+  pickClosingThanks,
+  pickCozyErrorReaction,
+  pickIndonesianName,
+  pickNpcAppearance,
+  pickShiftGreeting,
+  pickWithoutRecent,
+} from '../data/npcDialogues';
 
 export const STATION_NAME = 'Stasiun Sukamaju';
 export const STATION_CODE = 'SKM';
@@ -92,59 +106,6 @@ export const RUPIAH_DENOMINATIONS = [1000, 2000, 5000, 10000, 20000, 50000, 1000
 
 export const DEPARTURE_TIMES_PAGI = ['06:40', '08:15', '09:50', '11:20', '12:45'];
 export const DEPARTURE_TIMES_SORE = ['14:10', '15:35', '17:05', '18:40', '20:15'];
-
-const PASSENGER_NAMES = [
-  'Bapak Slamet',
-  'Ibu Wati',
-  'Mas Dimas',
-  'Mbak Rina',
-  'Bapak Hartono',
-  'Ibu Sulastri',
-  'Mas Bagus',
-  'Mbak Laras',
-  'Pak Darmawan',
-  'Bu Ningrum',
-  'Mas Arif',
-  'Mbak Dewi',
-  'Pak Hendro',
-  'Ibu Kartini',
-  'Mas Fajar',
-  'Mbak Nanda',
-];
-
-const STUDENT_NAMES = ['Dimas Pratama', 'Rina Safitri', 'Bagus Saputra', 'Nanda Putri', 'Fajar Hidayat'];
-const SENIOR_NAMES = ['Slamet Riyadi', 'Sulastri Ningsih', 'Hartono Wijaya', 'Kartini Dewi', 'Darmawan Hadi'];
-
-const GREETINGS_PAGI = [
-  'Sugeng enjang, Mas.',
-  'Permisi Mas, pagi.',
-  'Selamat pagi, Mas.',
-  'Monggo, permisi dulu nggih.',
-];
-
-const GREETINGS_SORE = [
-  'Sugeng sonten, Mas.',
-  'Permisi Mas, sore.',
-  'Selamat sore, Mas.',
-  'Ngapunten ganggu, Mas.',
-];
-
-const CLOSINGS = [
-  'Nggih, matur nuwun sanget!',
-  'Terima kasih banyak, Mas.',
-  'Sip, makasih ya Mas, permisi.',
-  'Matur nuwun, selamat bertugas!',
-];
-
-const SKIN_COLORS = [0xe6bc98, 0xd8a882, 0xc7926b, 0xecd0b6, 0xb8845d];
-const SHIRT_COLORS = [
-  0x2c5d4c, 0x355c7d, 0x9a4a38, 0x6e7b4b, 0x8b6240, 0x4f6d7a, 0xb57c3c, 0x7a4b5a,
-];
-const PANTS_COLORS = [0x2b3036, 0x3f372e, 0x26323e, 0x4b463d];
-const HAIR_COLORS = [0x1b1715, 0x2d241e, 0x3f332b, 0x4b4744];
-const BAG_COLORS = [0x5d3d28, 0x2d3f39, 0x7b5332, 0x404954];
-const HIJAB_COLORS = [0x6e3d3a, 0x2f4f45, 0x8f6b47, 0x3b4d63, 0x7d6552];
-const HAT_COLORS = [0x3d3228, 0x22362e, 0x8b7148];
 
 function pick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -227,28 +188,15 @@ function generateCashGiven(totalPrice: number): number {
 
 const UMBRELLA_COLORS = [0x2f5d7c, 0x8f3f39, 0x2b6e52, 0xc58a2c, 0x5c4b75];
 
-function generateAppearance(isRaining = false): PassengerAppearance {
-  const nameSeed = Math.floor(Math.random() * 10000);
-  const isHijab = Math.random() < 0.34;
-  return {
-    skinColor: pick(SKIN_COLORS),
-    shirtColor: pick(SHIRT_COLORS),
-    pantsColor: pick(PANTS_COLORS),
-    hairColor: pick(HAIR_COLORS),
-    bagColor: pick(BAG_COLORS),
-    hatColor: !isHijab && Math.random() < 0.22 ? pick(HAT_COLORS) : null,
-    hasBag: Math.random() < 0.72,
-    heightScale: 0.94 + Math.random() * 0.14,
-    isHijab,
-    hijabColor: pick(HIJAB_COLORS),
-    seed: nameSeed,
-    hasUmbrella: isRaining && Math.random() < 0.68,
-    umbrellaColor: pick(UMBRELLA_COLORS),
-  };
+function generateAppearance(
+  isRaining = false,
+  preferredCategory?: PassengerCategory,
+): PassengerAppearance {
+  return pickNpcAppearance(isRaining, preferredCategory);
 }
 
 function createIdCard(category: Exclude<PassengerCategory, 'umum'>): IdCardData {
-  const name = category === 'pelajar' ? pick(STUDENT_NAMES) : pick(SENIOR_NAMES);
+  const name = pickIndonesianName(category);
   const numPart = 100000 + Math.floor(Math.random() * 899999);
   return {
     fullName: name,
@@ -296,7 +244,7 @@ export function generatePassengerOrder(
     const [h, m] = t.split(':').map(Number);
     return h * 60 + m >= currentMinutes + 10;
   });
-  const closingThanks = pick(CLOSINGS);
+  const closingThanks = pickClosingThanks(false);
 
   // Returning owner for an unclaimed Lost & Found item (~35% chance on next passenger)
   if (options.unclaimedLostItem && Math.random() < 0.35) {
@@ -307,11 +255,13 @@ export function generatePassengerOrder(
     const baseFare = calculateTicketFare(station.code, 'Ekonomi', 1, 'umum', 0);
     const totalPrice = calculateTicketFare(station.code, 'Ekonomi', 1, 'umum', eventModifierPercent);
     const cashGiven = generateCashGiven(totalPrice);
+    const returningLine = `Permisi Mas, saya tadi ketinggalan ${item.label.toLowerCase()} di loket! Sekalian beli 1 tiket Ekonomi ke ${station.name} jam ${departureTime} ya.`;
     return {
       id: baseId,
       serviceType: 'ticket',
       passengerName: item.ownerName,
-      greeting: `Permisi Mas, saya tadi ketinggalan ${item.label.toLowerCase()} di loket! Sekalian beli 1 tiket ya.`,
+      greeting: returningLine,
+      dialogLine: returningLine,
       closingThanks: `Alhamdulillah ketemu! Makasih banyak sudah disimpan, Mas.`,
       destinationCode: station.code,
       destinationName: station.name,
@@ -380,15 +330,18 @@ export function generatePassengerOrder(
     const regularGiftLabel = canDropGift
       ? getRegionalGiftForStation(options.stationId ?? 'pinggiran', pickedRegular.giftLabel)
       : undefined;
+    const regGreet = pick(pickedRegular.greetings);
+    const regDialog = `${regGreet} Pesan 1 tiket ${pickedRegular.preferredClass} ke ${st.name} jam ${departureTime}${category !== 'umum' ? ` (${formatCategoryLabel(category)})` : ''}.`;
 
     return {
       id: baseId,
       serviceType: 'ticket',
       passengerName: pickedRegular.name,
-      greeting: pick(pickedRegular.greetings),
+      greeting: regGreet,
+      dialogLine: regDialog,
       closingThanks: regularGiftLabel
         ? `Ini ada ${regularGiftLabel.toLowerCase()} kecil buat teman jaga, Mas!`
-        : closingThanks,
+        : pickClosingThanks(true),
       destinationCode: st.code,
       destinationName: st.name,
       trainClass: pickedRegular.preferredClass,
@@ -437,7 +390,7 @@ export function generatePassengerOrder(
 
   const station = pick(STATIONS);
   const trainClass = pick(TRAIN_CLASSES);
-  const greeting = pick(shift === 'pagi' ? GREETINGS_PAGI : GREETINGS_SORE);
+  const greeting = pickShiftGreeting(shift);
   const appearance = generateAppearance(isRaining);
   const willLeaveLostItem =
     serviceType !== 'wrong_counter' && !options.unclaimedLostItem && Math.random() < 0.16
@@ -472,8 +425,9 @@ export function generatePassengerOrder(
     return {
       id: baseId,
       serviceType: 'wrong_counter',
-      passengerName: pick(PASSENGER_NAMES),
+      passengerName: pickIndonesianName('umum'),
       greeting: scenario.line,
+      dialogLine: scenario.line,
       closingThanks: `Oh baik, terima kasih banyak Mas! Saya ke ${scenario.destination.toLowerCase()}.`,
       destinationCode: station.code,
       destinationName: station.name,
@@ -505,12 +459,18 @@ export function generatePassengerOrder(
     const topUpAmount = pick(TOPUP_NOMINALS);
     const paymentMethod = Math.random() < 0.55 ? 'tunai' : 'qris';
     const cashData = makeCashData(topUpAmount, paymentMethod);
+    const dialogLine = buildTopupDialogLine(shift, formatRupiah(topUpAmount));
+    const contextualNoteLine = cashData.tornBill
+      ? pickWithoutRecent('torn_bill_note', TORN_BILL_NOTES, 3)
+      : undefined;
 
     return {
       id: baseId,
       serviceType: 'topup',
-      passengerName: pick(PASSENGER_NAMES),
+      passengerName: pickIndonesianName('umum'),
       greeting,
+      dialogLine,
+      contextualNoteLine,
       closingThanks,
       destinationCode: station.code,
       destinationName: station.name,
@@ -551,12 +511,18 @@ export function generatePassengerOrder(
     );
     const paymentMethod = Math.random() < 0.6 ? 'tunai' : 'qris';
     const cashData = makeCashData(diffPrice, paymentMethod);
+    const dialogLine = buildUpgradeDialogLine(shift, fromClass, toClass, station.name, quantity);
+    const contextualNoteLine = cashData.tornBill
+      ? pickWithoutRecent('torn_bill_note', TORN_BILL_NOTES, 3)
+      : undefined;
 
     return {
       id: baseId,
       serviceType: 'upgrade',
-      passengerName: pick(PASSENGER_NAMES),
+      passengerName: pickIndonesianName('umum'),
       greeting,
+      dialogLine,
+      contextualNoteLine,
       closingThanks,
       destinationCode: station.code,
       destinationName: station.name,
@@ -608,16 +574,28 @@ export function generatePassengerOrder(
     const paymentMethod = isDelayReschedule ? 'tunai' : Math.random() < 0.65 ? 'tunai' : 'qris';
     const totalPrice = isDelayReschedule ? 0 : RESCHEDULE_ADMIN_FEE;
     const cashData = makeCashData(totalPrice, paymentMethod);
+    const dialogLine = buildRescheduleDialogLine(
+      {
+        shift,
+        destinationName: targetStation.name,
+        trainClass,
+        existingTime: times[fromIdx],
+        newTime: times[toIdx],
+        delayMinutes: activeInc?.delayMinutes,
+      },
+      isDelayReschedule ? 'delay' : isWrongDateTicket ? 'wrong_date' : 'normal',
+    );
+    const contextualNoteLine = cashData.tornBill
+      ? pickWithoutRecent('torn_bill_note', TORN_BILL_NOTES, 3)
+      : undefined;
 
     return {
       id: baseId,
       serviceType: 'reschedule',
-      passengerName: pick(PASSENGER_NAMES),
-      greeting: isDelayReschedule
-        ? `${greeting} Kereta tujuan ${targetStation.name} sedang delay ${activeInc.delayMinutes ?? 25} menit ya? Boleh pindah jadwal gratis?`
-        : isWrongDateTicket
-          ? `${greeting} Aduh, saya kemarin beli tiket online tapi salah pilih tanggal. Bisa dibantu ubah jadwal ke hari ini?`
-          : greeting,
+      passengerName: pickIndonesianName('umum'),
+      greeting: dialogLine,
+      dialogLine,
+      contextualNoteLine,
       closingThanks,
       destinationCode: targetStation.code,
       destinationName: targetStation.name,
@@ -661,12 +639,19 @@ export function generatePassengerOrder(
     const refundAdminFee = Math.round((originalPrice * REFUND_ADMIN_RATE) / 1000) * 1000;
     const refundAmount = Math.max(1000, originalPrice - refundAdminFee);
     const departureTime = pick(times);
+    const dialogLine = buildRefundDialogLine({
+      shift,
+      destinationName: station.name,
+      trainClass,
+      existingTime: departureTime,
+    });
 
     return {
       id: baseId,
       serviceType: 'refund',
-      passengerName: pick(PASSENGER_NAMES),
+      passengerName: pickIndonesianName('umum'),
       greeting,
+      dialogLine,
       closingThanks,
       destinationCode: station.code,
       destinationName: station.name,
@@ -822,12 +807,17 @@ export function generatePassengerOrder(
   const paymentMethod = Math.random() < 0.58 ? 'tunai' : 'qris';
   const cashData = makeCashData(totalPrice, paymentMethod);
 
+  const baseAppearance =
+    category === 'pelajar' || category === 'lansia'
+      ? generateAppearance(isRaining, category)
+      : appearance;
+
   const enrichedAppearance: PassengerAppearance = {
-    ...appearance,
+    ...baseAppearance,
     groupCount: isGroup ? quantity : undefined,
     baggageType: baggageType !== 'none' ? baggageType : undefined,
     priorityType: priorityType !== 'none' ? priorityType : undefined,
-    isHijab: priorityType === 'ibu_hamil' ? Math.random() < 0.65 : appearance.isHijab,
+    isHijab: priorityType === 'ibu_hamil' ? Math.random() < 0.65 : baseAppearance.isHijab,
     isScoutOrTour: isStudyTourGroup || undefined,
   };
 
@@ -900,13 +890,36 @@ export function generatePassengerOrder(
     specialNotes.push(fanOutfit === 'supporter' ? 'Suporter Pertandingan' : 'Penonton Konser');
   }
 
+  const builtTicketDialog = !touristDialog
+    ? buildTicketDialogLine({
+        shift,
+        quantity,
+        trainClass,
+        destinationName: chosenStation.name,
+        departureTime,
+        category,
+        tripMode,
+        returnDateOffsetDays,
+        transitStationName: transitHub?.name,
+        seatRequirements: seatRequirements.length > 0 ? seatRequirements : undefined,
+        baggageType,
+        requiresBaggageCoupon: needsBaggageCoupon,
+        isGoShow,
+        isStudyTourGroup,
+      })
+    : null;
+
+  const tornNote =
+    !touristDialog && cashData.tornBill
+      ? pickWithoutRecent('torn_bill_note', TORN_BILL_NOTES, 3)
+      : undefined;
+  const combinedContextualNote = [builtTicketDialog?.contextualNoteLine, tornNote]
+    .filter(Boolean)
+    .join(' ');
+
   const finalGreeting = touristDialog
     ? touristDialog.englishText
-    : isStudyTourGroup
-      ? `${greeting} Kami rombongan Study Tour / Pramuka (${quantity} peserta), ini daftar nama pesertanya ya Mas.`
-      : isGoShow
-        ? `${greeting} Masih ada kursi Go-Show tarif khusus untuk keberangkatan sebentar lagi ya Mas?`
-        : greeting;
+    : builtTicketDialog?.dialogLine ?? greeting;
 
   return {
     id: baseId,
@@ -915,8 +928,10 @@ export function generatePassengerOrder(
       ? pick(TOURIST_NAMES)
       : idCard
         ? idCard.fullName
-        : pick(PASSENGER_NAMES),
+        : pickIndonesianName('umum'),
     greeting: finalGreeting,
+    dialogLine: builtTicketDialog?.dialogLine,
+    contextualNoteLine: combinedContextualNote || undefined,
     closingThanks: isTourist ? 'Thank you so much! Have a nice day!' : closingThanks,
     destinationCode: chosenStation.code,
     destinationName: chosenStation.name,
@@ -1113,9 +1128,9 @@ export function evaluateTransaction(
     quantityOk = true;
     departureOk = true;
     if (!primaryOk) {
-      friendlyNote = `Nominal top-up diminta ${formatRupiah(order.topUpAmount)}.`;
+      friendlyNote = pickCozyErrorReaction('topup', formatRupiah(order.topUpAmount));
     } else if (!changeOk) {
-      friendlyNote = `Kembalian pasnya ${formatRupiah(order.expectedChange)}.`;
+      friendlyNote = pickCozyErrorReaction('change', formatRupiah(order.expectedChange));
     }
   } else if (order.serviceType === 'refund') {
     primaryOk = printedDraft.refundConfirmed;
@@ -1124,7 +1139,7 @@ export function evaluateTransaction(
     departureOk = true;
     changeOk = givenChange === order.refundAmount;
     if (!changeOk) {
-      friendlyNote = `Uang refund pasnya ${formatRupiah(order.refundAmount)}.`;
+      friendlyNote = pickCozyErrorReaction('refund_amount', formatRupiah(order.refundAmount));
     }
   } else if (order.serviceType === 'reschedule') {
     primaryOk = printedDraft.destinationCode === order.destinationCode;
@@ -1134,9 +1149,9 @@ export function evaluateTransaction(
       changeOk = true;
     }
     if (!departureOk) {
-      friendlyNote = `Jadwal baru diminta jam ${order.departureTime}.`;
+      friendlyNote = pickCozyErrorReaction('departure', order.departureTime);
     } else if (!changeOk) {
-      friendlyNote = `Kembalian biaya admin ${formatRupiah(order.expectedChange)}.`;
+      friendlyNote = pickCozyErrorReaction('change', formatRupiah(order.expectedChange));
     }
   } else if (order.serviceType === 'upgrade') {
     primaryOk = printedDraft.destinationCode === order.destinationCode;
@@ -1144,9 +1159,9 @@ export function evaluateTransaction(
     quantityOk = true;
     departureOk = true;
     if (!classOrDetailOk) {
-      friendlyNote = `Penumpang minta upgrade ke kelas ${order.trainClass}.`;
+      friendlyNote = pickCozyErrorReaction('upgrade', order.trainClass);
     } else if (!changeOk) {
-      friendlyNote = `Kembalian selisih upgrade ${formatRupiah(order.expectedChange)}.`;
+      friendlyNote = pickCozyErrorReaction('change', formatRupiah(order.expectedChange));
     }
   } else {
     primaryOk = printedDraft.destinationCode === order.destinationCode;
@@ -1195,38 +1210,39 @@ export function evaluateTransaction(
     }
 
     if (!primaryOk) {
-      friendlyNote = `Tujuan seharusnya ${order.destinationName}.`;
+      friendlyNote = pickCozyErrorReaction('destination', order.destinationName);
     } else if (orderTripMode === 'round_trip' && printedDraft.tripMode !== 'round_trip') {
-      friendlyNote = 'Pesanan ini tiket Pulang-Pergi (PP).';
+      friendlyNote = pickCozyErrorReaction('round_trip');
     } else if (!transitOk) {
-      friendlyNote = 'Periksa stasiun transit & jeda aman 30–60 menit.';
+      friendlyNote = pickCozyErrorReaction('transit');
     } else if (!classOrDetailOk) {
-      friendlyNote = `Kelas diminta ${order.trainClass}.`;
+      friendlyNote = pickCozyErrorReaction('class_mode', order.trainClass);
     } else if (!idOk) {
-      friendlyNote = `Perlu cocokkan kartu ${formatCategoryLabel(order.category)}.`;
+      friendlyNote = pickCozyErrorReaction('id_card', formatCategoryLabel(order.category));
     } else if (!quantityOk) {
-      friendlyNote = `Jumlah tiket diminta ${order.quantity} lbr.`;
+      friendlyNote = pickCozyErrorReaction('quantity', String(order.quantity));
     } else if (!seatOk) {
-      friendlyNote = 'Periksa kembali denah kursi sesuai permintaan penumpang.';
+      friendlyNote = pickCozyErrorReaction('seat');
     } else if (!baggageOk) {
-      friendlyNote = order.requiresBaggageCoupon
-        ? 'Jangan lupa tambah Kupon Bagasi Ekstra ya.'
-        : 'Penumpang tidak membawa bagasi berlebih.';
+      friendlyNote = pickCozyErrorReaction(
+        'baggage',
+        order.requiresBaggageCoupon ? 'perlu kupon bagasi' : 'tidak perlu kupon',
+      );
     } else if (!departureOk) {
-      friendlyNote = `Jam diminta ${order.departureTime}.`;
+      friendlyNote = pickCozyErrorReaction('departure', order.departureTime);
     } else if (!changeOk) {
-      friendlyNote = `Kembalian pasnya ${formatRupiah(order.expectedChange)}.`;
+      friendlyNote = pickCozyErrorReaction('change', formatRupiah(order.expectedChange));
     } else if (!stampedOk) {
-      friendlyNote = 'Jangan lupa stempel tiketnya ya.';
+      friendlyNote = pickCozyErrorReaction('stamp');
     }
   }
 
   const tornBillMissed = Boolean(order.tornBill && !order.tornBill.replaced);
   const counterfeitMissed = Boolean(order.uvBill?.isCounterfeit && !order.uvBill.replaced);
   if (counterfeitMissed && friendlyNote === 'Mantap! Semua sesuai pesanan.') {
-    friendlyNote = 'Catatan ringan: ada lembar Rp100.000 mencurigakan yang belum ditolak dengan sinar UV.';
+    friendlyNote = pickCozyErrorReaction('counterfeit');
   } else if (tornBillMissed && friendlyNote === 'Mantap! Semua sesuai pesanan.') {
-    friendlyNote = 'Pelayanan baik! Catatan ringan: ada 1 uang sobek yang sempat diterima.';
+    friendlyNote = pickCozyErrorReaction('torn_bill');
   }
 
   const checksList = [

@@ -434,6 +434,9 @@ export function createPbrStandardMaterial(
     repeatY?: number;
     bumpScale?: number;
     lowRoughness?: number;
+    polygonOffset?: boolean;
+    polygonOffsetFactor?: number;
+    polygonOffsetUnits?: number;
   } = {},
 ): THREE.MeshStandardMaterial {
   const set = getPbrTextureSet(kind, maxAnisotropy, options.repeatX ?? 1, options.repeatY ?? 1);
@@ -448,6 +451,9 @@ export function createPbrStandardMaterial(
     roughnessMap: currentPbrLowQuality ? null : set.roughnessMap,
     roughness: currentPbrLowQuality ? lowRoughness : 1.0,
     metalness: options.metalness ?? 0.0,
+    polygonOffset: options.polygonOffset ?? false,
+    polygonOffsetFactor: options.polygonOffsetFactor ?? 0,
+    polygonOffsetUnits: options.polygonOffsetUnits ?? 0,
   });
 
   pbrMaterialRegistry.set(mat, {

@@ -20,6 +20,7 @@ interface MainMenuProps {
   careerRank: CareerRank;
   personalBalance: number;
   activeStationName: string;
+  staffName?: string;
   legacyCount?: number;
   onContinue: () => void;
   onNewGame: () => void;
@@ -37,6 +38,7 @@ export function MainMenu({
   careerRank,
   personalBalance,
   activeStationName,
+  staffName,
   legacyCount = 0,
   onContinue,
   onNewGame,
@@ -56,6 +58,7 @@ export function MainMenu({
           <div>
             <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-[#5a6962]">
               <span>
+                {staffName && staffName !== 'Petugas' ? `${staffName} · ` : ''}
                 {activeStationName} · {careerRank}
               </span>
               {legacyCount > 0 && (
