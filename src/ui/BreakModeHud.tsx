@@ -1,0 +1,136 @@
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { formatBreakRemaining } from '../systems/breakModeSystem';
+
+interface BreakModeHudProps {
+  remainingMinutes: number;
+  onJoystickChange: (x: number, y: number) => void;
+  onExitBreak: () => void;
+}
+
+const MAX_RADIUS = 38;
+
+export function BreakModeHud({
+  remainingMinutes,
+  onJoystickChange,
+  onExitBreak,
+}: BreakModeHudProps) {
+  const baseRef = useRef<HTMLDivElement | null>(null);
+  const activePointerRef = useRef<number | null>(null);
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+
+  const updateFromClient = (clientX: number, clientY: number) => {
+    const el = baseRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > MAX_RADIUS) {
+      dx = (dx / dist) * MAX_RADIUS;
+      dy = (dy / dist) * MAX_RADIUS;
+    }
+    setKnob({ x: dx, y: dy });
+    // Normalize x (-1..1 right) and y (-1..1 forward, so negative dy = forward positive y)
+    onJoystickChange(dx / MAX_RADIUS, -dy / MAX_RADIUS);
+  };
+
+  const resetStick = () => {
+    activePointerRef.current = null;
+    setKnob({ x: 0, y: 0 });
+    onJoystickChange(0, 0);
+  };
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    if (activePointerRef.current !== null) return;
+    activePointerRef.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    updateFromClient(e.clientX, e.clientY);
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (activePointerRef.current !== e.pointerId) return;
+    e.stopPropagation();
+    updateFromClient(e.clientX, e.clientY);
+  };
+
+  const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (activePointerRef.current !== e.pointerId) return;
+    e.stopPropagation();
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    resetStick();
+  };
+
+  return (
+    <>
+      {/* Top-center compact break timer chip (below TopBar h-12) */}
+      <div className="pointer-events-none fixed left-1/2 top-14 z-30 -translate-x-1/2">
+        <div className="flex items-center gap-2 rounded-full border border-[#c58a2c]/70 bg-[#15241e]/95 px-3.5 py-1.5 text-xs font-bold text-[#f4efe4] shadow-lg">
+          <span className="h-2 w-2 rounded-full bg-[#e6c17d]" />
+          <span>Istirahat · {formatBreakRemaining(remainingMinutes)}</span>
+        </div>
+      </div>
+
+      {/* Compact Return to Booth button */}
+      <div className="fixed right-3 top-14 z-30">
+        <button
+          type="button"
+          onClick={onExitBreak}
+          className="min-h-[44px] rounded-xl border border-[#c58a2c]/80 bg-[#1e332b] px-3.5 text-xs font-bold text-[#f4efe4] shadow-lg active:scale-95"
+        >
+          Kembali ke Loket
+        </button>
+      </div>
+
+      {/* Bottom-left Virtual Joystick (blocks pointer events from rotating camera) */}
+      <div
+        className="fixed bottom-5 left-5 z-30 select-none"
+        style={{ touchAction: 'none' }}
+      >
+        <div
+          ref={baseRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          role="application"
+          aria-label="Kontrol Jalan Virtual"
+          className="relative flex h-28 w-28 items-center justify-center rounded-full border-2 border-[#f4efe4]/35 bg-[#15241e]/75 shadow-xl"
+          style={{ touchAction: 'none' }}
+        >
+          <span className="pointer-events-none absolute top-1.5 text-[9px] font-bold text-[#f4efe4]/45">
+            ▲
+          </span>
+          <span className="pointer-events-none absolute bottom-1.5 text-[9px] font-bold text-[#f4efe4]/45">
+            ▼
+          </span>
+          <span className="pointer-events-none absolute left-2 text-[9px] font-bold text-[#f4efe4]/45">
+            ◀
+          </span>
+          <span className="pointer-events-none absolute right-2 text-[9px] font-bold text-[#f4efe4]/45">
+            ▶
+          </span>
+          <div
+            className="pointer-events-none h-12 w-12 rounded-full border-2 border-[#e6c17d] bg-[#c58a2c] shadow-md"
+            style={{
+              transform: `translate(${knob.x}px, ${knob.y}px)`,
+            }}
+          />
+        </div>
+        <div className="mt-1 text-center text-[10px] font-semibold text-[#f4efe4]/80 drop-shadow">
+          Jalan (WASD)
+        </div>
+      </div>
+
+      {/* Subtle right-side guidance chip */}
+      <div className="pointer-events-none fixed bottom-6 right-4 z-30 max-w-[165px] rounded-xl border border-[#f4efe4]/20 bg-[#15241e]/85 px-3 py-2 text-right text-[10px] leading-snug text-[#f4efe4]/90 shadow">
+        <div className="font-bold text-[#e6c17d]">Area Jajan & Makan</div>
+        <div>Geser layar untuk menoleh 360° & ketuk gerobak/warung.</div>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,399 @@
+import { useState } from 'react';
+import {
+  BatteryCharging,
+  Bike,
+  BookMarked,
+  Building2,
+  CalendarDays,
+  Camera,
+  Flame,
+  HelpCircle,
+  Landmark,
+  Medal,
+  MessageCircle,
+  Palette,
+  ShoppingBag,
+  Smartphone,
+  Stamp,
+  Wifi,
+  X,
+} from 'lucide-react';
+import { formatCareerRankLabel } from '../systems/careerSystem';
+import type {
+  CareerRank,
+  GroupChatReplyRecord,
+  MBankingTxn,
+  MonthlyBillsState,
+  SavingsAccountState,
+  TextSizeMode,
+} from '../types/game';
+import type { DeliveryItemDef, GroupChatMessage } from '../systems/phoneAppsSystem';
+import { formatRupiah } from '../systems/ticketSystem';
+import { StaffChatApp } from './apps/StaffChatApp';
+import { MBankingApp } from './apps/MBankingApp';
+import { DeliveryApp, type ActiveDeliveryState } from './apps/DeliveryApp';
+
+type EmbeddedAppId = 'home' | 'chat' | 'mbanking' | 'delivery';
+
+interface PhoneModalProps {
+  clockLabel: string;
+  dateLabel: string;
+  monthName: string;
+  stationName: string;
+  careerRank: CareerRank;
+  personalBalance: number;
+  legacyCount?: number;
+  textSize?: TextSizeMode;
+  // New embedded apps data/handlers
+  groupMessages: GroupChatMessage[];
+  groupReplies: GroupChatReplyRecord;
+  savingsAccount: SavingsAccountState;
+  monthlyBills: MonthlyBillsState;
+  mbankingTxns: MBankingTxn[];
+  activeDelivery: ActiveDeliveryState | null;
+  onReplyGroupChat: (messageId: string, optionIndex: number) => void;
+  onPayBill: (billId: string) => void;
+  onDepositSavings: (amount: number) => void;
+  onOrderDelivery: (item: DeliveryItemDef) => void;
+  // Existing apps
+  onOpenShop: () => void;
+  onOpenCalendar: () => void;
+  onOpenJournal: () => void;
+  onOpenStationTransfer: () => void;
+  onOpenCustomize: () => void;
+  onOpenAlbum: () => void;
+  onOpenStampBook?: () => void;
+  collectedCardCount?: number;
+  onOpenRushHour: () => void;
+  onOpenLegacy: () => void;
+  onOpenGuide?: () => void;
+  onQuickSnapshot?: () => void;
+  onClose: () => void;
+}
+
+export function PhoneModal({
+  clockLabel,
+  dateLabel,
+  monthName,
+  stationName,
+  careerRank,
+  personalBalance,
+  legacyCount = 0,
+  textSize = 'normal',
+  groupMessages,
+  groupReplies,
+  savingsAccount,
+  monthlyBills,
+  mbankingTxns,
+  activeDelivery,
+  onReplyGroupChat,
+  onPayBill,
+  onDepositSavings,
+  onOrderDelivery,
+  onOpenShop,
+  onOpenCalendar,
+  onOpenJournal,
+  onOpenStationTransfer,
+  onOpenCustomize,
+  onOpenAlbum,
+  onOpenStampBook,
+  collectedCardCount = 0,
+  onOpenRushHour,
+  onOpenLegacy,
+  onOpenGuide,
+  onQuickSnapshot,
+  onClose,
+}: PhoneModalProps) {
+  const [activeApp, setActiveApp] = useState<EmbeddedAppId>('home');
+  const isLargeText = textSize === 'large';
+
+  const unreadChatCount = groupMessages.filter(
+    (m) => m.options && groupReplies[m.id] === undefined,
+  ).length;
+
+  const apps = [
+    {
+      id: 'chat',
+      label: 'Grup Rekan',
+      icon: MessageCircle,
+      bg: 'bg-[#2a6b54] text-[#f4efe4]',
+      badge: unreadChatCount > 0 ? String(unreadChatCount) : undefined,
+      onClick: () => setActiveApp('chat'),
+    },
+    {
+      id: 'mbanking',
+      label: 'M-Banking',
+      icon: Landmark,
+      bg: 'bg-[#b37b22] text-[#15241e]',
+      onClick: () => setActiveApp('mbanking'),
+    },
+    {
+      id: 'delivery',
+      label: 'Pesan Antar',
+      icon: Bike,
+      bg: 'bg-[#a8523a] text-[#fff8ee]',
+      badge: activeDelivery ? '•' : undefined,
+      onClick: () => setActiveApp('delivery'),
+    },
+    {
+      id: 'shop',
+      label: 'Toko Meja',
+      icon: ShoppingBag,
+      bg: 'bg-[#2b7352] text-[#f4efe4]',
+      onClick: onOpenShop,
+    },
+    {
+      id: 'calendar',
+      label: 'Kalender Event',
+      icon: CalendarDays,
+      bg: 'bg-[#8d4b3a] text-[#fff8ee]',
+      onClick: onOpenCalendar,
+    },
+    {
+      id: 'journal',
+      label: 'Jurnal & Lencana',
+      icon: BookMarked,
+      bg: 'bg-[#c58a2c] text-[#15241e]',
+      onClick: onOpenJournal,
+    },
+    {
+      id: 'transfer',
+      label: 'Mutasi Stasiun',
+      icon: Building2,
+      bg: 'bg-[#355c7d] text-[#f4f8fc]',
+      onClick: onOpenStationTransfer,
+    },
+    {
+      id: 'customize',
+      label: 'Kustomisasi',
+      icon: Palette,
+      bg: 'bg-[#2f6e5c] text-[#f4efe4]',
+      onClick: onOpenCustomize,
+    },
+    {
+      id: 'album',
+      label: 'Album Foto',
+      icon: Camera,
+      bg: 'bg-[#8d5a2b] text-[#fff7ec]',
+      onClick: onOpenAlbum,
+    },
+    ...(onOpenStampBook
+      ? [
+          {
+            id: 'stamp_book',
+            label: 'Kartu Ucapan',
+            icon: Stamp,
+            bg: 'bg-[#6c4f2b] text-[#fdecc8]',
+            badge: collectedCardCount > 0 ? String(collectedCardCount) : undefined,
+            onClick: onOpenStampBook,
+          },
+        ]
+      : []),
+    {
+      id: 'rush_hour',
+      label: 'Rush Hour',
+      icon: Flame,
+      bg: 'bg-[#9c3e2b] text-[#fff4ee]',
+      onClick: onOpenRushHour,
+    },
+    {
+      id: 'legacy',
+      label: 'Pensiun & Legacy',
+      icon: Medal,
+      bg: 'bg-[#5c4c26] text-[#f7dca8]',
+      onClick: onOpenLegacy,
+    },
+  ];
+
+  return (
+    <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#0b1410]/70 p-3 sm:p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="phone-title"
+        className="flex h-[min(88dvh,590px)] w-full max-w-[356px] flex-col overflow-hidden animate-panel-in rounded-[30px] border-[3px] border-[#c58a2c]/65 bg-[#12201b] text-[#f4efe4] shadow-2xl landscape:max-w-[490px]"
+      >
+        {/* Smartphone Status Bar */}
+        <div className="flex shrink-0 items-center justify-between border-b border-[#f4efe4]/10 bg-[#0d1814] px-4 py-2 text-[11px]">
+          <span className="font-mono font-bold tabular-nums text-[#e8c373]">{clockLabel}</span>
+          <div className="flex items-center gap-1.5 text-[#c9d3cd]">
+            <Smartphone className="h-3.5 w-3.5 text-[#9ce5bf]" />
+            <span id="phone-title" className="font-semibold">
+              HP Pribadi
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 text-[#c9d3cd]">
+            <Wifi className="h-3.5 w-3.5 text-[#9ce5bf]" />
+            <BatteryCharging className="h-3.5 w-3.5 text-[#7ae0ac]" />
+            {onOpenGuide && (
+              <button
+                type="button"
+                onClick={onOpenGuide}
+                aria-label="Panduan Cepat"
+                title="Panduan Cepat"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1e332b] text-[#e8c468] hover:bg-[#2d4a3f]"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup HP Pribadi"
+              className="ml-1 flex h-7 w-7 items-center justify-center rounded-full bg-[#1e332b] text-[#f4efe4] hover:bg-[#2d4a3f]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Active Embedded App or Home Grid */}
+        {activeApp === 'chat' ? (
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <StaffChatApp
+              messages={groupMessages}
+              replies={groupReplies}
+              onReply={onReplyGroupChat}
+              onBack={() => setActiveApp('home')}
+            />
+          </div>
+        ) : activeApp === 'mbanking' ? (
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <MBankingApp
+              monthName={monthName}
+              personalBalance={personalBalance}
+              savingsAccount={savingsAccount}
+              monthlyBills={monthlyBills}
+              txns={mbankingTxns}
+              onPayBill={onPayBill}
+              onDepositSavings={onDepositSavings}
+              onBack={() => setActiveApp('home')}
+            />
+          </div>
+        ) : activeApp === 'delivery' ? (
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <DeliveryApp
+              personalBalance={personalBalance}
+              activeDelivery={activeDelivery}
+              onOrder={onOrderDelivery}
+              onBack={() => setActiveApp('home')}
+            />
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+            {/* Compact Home Widget */}
+            <div className="rounded-2xl border border-[#c58a2c]/30 bg-[#1a2e26] px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p
+                    className={`truncate font-semibold text-[#e8c373] ${
+                      isLargeText ? 'text-xs' : 'text-[11px]'
+                    }`}
+                  >
+                    {dateLabel}
+                  </p>
+                  <p
+                    className={`truncate text-[#bfd0c7] ${
+                      isLargeText ? 'text-xs' : 'text-[11px]'
+                    }`}
+                  >
+                    {stationName} · {formatCareerRankLabel(careerRank)}
+                    {legacyCount > 0 ? ` · Gen #${legacyCount + 1}` : ''}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className={`text-[#9fb2a8] ${isLargeText ? 'text-[11px]' : 'text-[10px]'}`}>
+                    Saldo Pribadi
+                  </p>
+                  <p
+                    className={`font-mono font-bold tabular-nums text-[#9ce5bf] ${
+                      isLargeText ? 'text-sm' : 'text-xs'
+                    }`}
+                  >
+                    {formatRupiah(personalBalance)}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {activeDelivery && (
+              <button
+                type="button"
+                onClick={() => setActiveApp('delivery')}
+                className="flex w-full items-center justify-between rounded-xl border border-[#c58a2c]/45 bg-[#293d32] px-3 py-2 text-left text-[11px] text-[#f4efe4]"
+              >
+                <span className="font-semibold">
+                  Kurir mengantar {activeDelivery.itemName}...
+                </span>
+                <span className="font-mono text-[#e8c373]">
+                  {Math.max(0, Math.ceil(activeDelivery.remainingSec))}d
+                </span>
+              </button>
+            )}
+
+            {/* 11-App Grid */}
+            <div className="grid grid-cols-4 gap-x-2 gap-y-3 pt-0.5">
+              {apps.map((app) => {
+                const Icon = app.icon;
+                return (
+                  <button
+                    key={app.id}
+                    type="button"
+                    onClick={app.onClick}
+                    className="group relative flex flex-col items-center gap-1.5 rounded-xl p-1 text-center transition-transform active:scale-95"
+                  >
+                    <span
+                      className={`relative flex h-11 w-11 items-center justify-center rounded-2xl shadow-md ring-1 ring-white/15 transition-transform group-hover:scale-105 ${app.bg}`}
+                    >
+                      <Icon className="h-5 w-5" />
+                      {app.badge && (
+                        <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#d65a47] px-1 text-[9px] font-bold text-white shadow">
+                          {app.badge}
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      className={`font-semibold leading-tight text-[#eae4d7] ${
+                        isLargeText ? 'text-[11px]' : 'text-[10px]'
+                      }`}
+                    >
+                      {app.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {onQuickSnapshot && (
+              <button
+                type="button"
+                onClick={onQuickSnapshot}
+                className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#c58a2c]/45 bg-[#1e332b] px-3 text-xs font-semibold text-[#e8c373] hover:bg-[#29443a]"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                <span>Jepret Foto Momen Stasiun</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Smartphone Bottom Navigation Bar */}
+        <div className="shrink-0 border-t border-[#f4efe4]/10 bg-[#0d1814] px-4 py-2 flex justify-center">
+          <button
+            type="button"
+            onClick={() => {
+              if (activeApp !== 'home') {
+                setActiveApp('home');
+              } else {
+                onClose();
+              }
+            }}
+            className="flex min-h-[30px] w-36 items-center justify-center rounded-full bg-[#243c33] text-[11px] font-semibold text-[#d9d2c4] hover:bg-[#315245]"
+          >
+            {activeApp !== 'home' ? 'Beranda HP' : 'Tutup HP'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

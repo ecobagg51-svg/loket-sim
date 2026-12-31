@@ -1,0 +1,6 @@
+{
+  "name": "Loket Stasiun Simulator",
+  "description": "Game web 3D first-person simulator penjaga loket kereta api lokal Indonesia bernuansa stasiun Jawa klasik.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
