@@ -32,6 +32,7 @@ import { formatRupiah } from '../systems/ticketSystem';
 import { StaffChatApp } from './apps/StaffChatApp';
 import { MBankingApp } from './apps/MBankingApp';
 import { DeliveryApp, type ActiveDeliveryState } from './apps/DeliveryApp';
+import { PersonalBalanceAlert } from './PersonalBalanceAlert';
 
 type EmbeddedAppId = 'home' | 'chat' | 'mbanking' | 'delivery';
 
@@ -42,6 +43,8 @@ interface PhoneModalProps {
   stationName: string;
   careerRank: CareerRank;
   personalBalance: number;
+  baseSalary?: number;
+  daysUntilPayday?: number;
   legacyCount?: number;
   textSize?: TextSizeMode;
   // New embedded apps data/handlers
@@ -78,6 +81,8 @@ export function PhoneModal({
   stationName,
   careerRank,
   personalBalance,
+  baseSalary = 2500000,
+  daysUntilPayday = 15,
   legacyCount = 0,
   textSize = 'normal',
   groupMessages,
@@ -274,6 +279,8 @@ export function PhoneModal({
           <div className="min-h-0 flex-1 overflow-hidden">
             <DeliveryApp
               personalBalance={personalBalance}
+              baseSalary={baseSalary}
+              daysUntilPayday={daysUntilPayday}
               activeDelivery={activeDelivery}
               onOrder={onOrderDelivery}
               onBack={() => setActiveApp('home')}
@@ -315,6 +322,14 @@ export function PhoneModal({
                 </div>
               </div>
             </div>
+
+            <PersonalBalanceAlert
+              personalBalance={personalBalance}
+              baseSalary={baseSalary}
+              daysUntilPayday={daysUntilPayday}
+              variant="dark"
+              compact
+            />
 
             {activeDelivery && (
               <button

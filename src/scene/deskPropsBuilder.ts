@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { InteractiveTarget } from '../types/game';
+import type { DeskTrinketId, DeskTrinketState, InteractiveTarget, PhotoSnapshot } from '../types/game';
+import { buildDeskTrinkets, type DeskTrinketRefs } from './deskTrinketBuilder';
 import {
   createPbrStandardMaterial,
   createRestSignTexture,
@@ -19,6 +20,13 @@ export interface DeskPropsRefs {
   triggerPaperToss: () => void;
   triggerPenClick: () => void;
   setCrumbsVisible: (visible: boolean) => void;
+  setEquippedTrinket: (
+    trinketId: DeskTrinketId | null,
+    state?: DeskTrinketState,
+    albumPhotos?: PhotoSnapshot[],
+  ) => void;
+  triggerTrinketInteraction: (trinketId?: DeskTrinketId | null) => void;
+  getEquippedTrinketId: () => DeskTrinketId | null;
   updateAnimations: (dt: number, elapsed: number) => void;
   dispose: () => void;
 }
@@ -777,6 +785,11 @@ export function buildDeskProps(
   });
   addProxy(crumbsGroup, 0.14, 0.05, 0.14, 0.02, 'desk_crumbs');
 
+  // ==================== 13. SLOT PRINTILAN PAJANGAN MEJA INTERAKTIF ====================
+  const trinkets = buildDeskTrinkets(tagClickable);
+  trinkets.group.position.set(0.66, deskTopY, -0.16);
+  group.add(trinkets.group);
+
   let steamBoostTimer = 0;
   let tossAnimTimer = 0;
   let inkRefillTimer = 0;
@@ -814,6 +827,15 @@ export function buildDeskProps(
     },
     setCrumbsVisible(visible: boolean) {
       crumbsGroup.visible = visible;
+    },
+    setEquippedTrinket(trinketId, state, albumPhotos) {
+      trinkets.setEquippedTrinket(trinketId, state, albumPhotos);
+    },
+    triggerTrinketInteraction(trinketId) {
+      trinkets.triggerInteraction(trinketId);
+    },
+    getEquippedTrinketId() {
+      return trinkets.getEquippedId();
     },
     updateAnimations(dt: number, elapsed: number) {
       if (inkRefillTimer > 0) {
@@ -868,8 +890,10 @@ export function buildDeskProps(
           failedTicketGroup.rotation.set(0, 0, 0);
         }
       }
+      trinkets.updateAnimations(dt, elapsed);
     },
     dispose() {
+      trinkets.dispose();
       pbrMats.forEach((m) => unregisterPbrMaterial(m));
       disposables.forEach((d) => d.dispose());
     },

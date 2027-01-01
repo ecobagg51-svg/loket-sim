@@ -13,6 +13,7 @@ import {
   formatFullDate,
   formatShortDate,
   getCalendarInfo,
+  getDaysUntilPayday,
 } from './systems/calendarSystem';
 import {
   ensureYearModifiers,
@@ -22,6 +23,7 @@ import {
   calculateMonthlyPayslip,
   createEmptyMonthlyProgress,
   evaluateRank,
+  getRankConfig,
   getSavingsGoalById,
   SAVINGS_GOALS,
 } from './systems/careerSystem';
@@ -35,6 +37,7 @@ import {
   getStationByCode,
   STATIONS,
 } from './systems/ticketSystem';
+import { createDefaultTrinketState, DESK_TRINKETS } from './systems/deskTrinketSystem';
 import {
   clearSaveData,
   createNewSave,
@@ -151,6 +154,8 @@ import type {
   CrosswordState,
   CustomizationState,
   DeskLampColorId,
+  DeskTrinketId,
+  DeskTrinketState,
   FanSpeed,
   FeedbackMessage,
   FoodItemId,
@@ -543,6 +548,15 @@ export default function App() {
   const [staffName, setStaffName] = useState<string>(
     initialLoaded?.staffName ?? 'Petugas',
   );
+  const [ownedTrinkets, setOwnedTrinkets] = useState<DeskTrinketId[]>(
+    initialLoaded?.ownedTrinkets ?? [],
+  );
+  const [activeTrinketId, setActiveTrinketId] = useState<DeskTrinketId | null>(
+    initialLoaded?.activeTrinketId ?? null,
+  );
+  const [trinketState, setTrinketState] = useState<DeskTrinketState>(
+    initialLoaded?.trinketState ?? createDefaultTrinketState(),
+  );
   const [newGameModalOpen, setNewGameModalOpen] = useState<boolean>(false);
   const [tutorialStepIndex, setTutorialStepIndex] = useState<number | null>(() =>
     initialLoaded && initialLoaded.hasCompletedTutorial === false ? 0 : null,
@@ -834,6 +848,9 @@ export default function App() {
         platformSafetyReports,
         hasCompletedTutorial,
         staffName,
+        ownedTrinkets,
+        activeTrinketId,
+        trinketState,
         ...overrides,
       };
       writeSaveData(data);
@@ -898,6 +915,9 @@ export default function App() {
       platformSafetyReports,
       hasCompletedTutorial,
       staffName,
+      ownedTrinkets,
+      activeTrinketId,
+      trinketState,
     ],
   );
 
@@ -1786,6 +1806,24 @@ export default function App() {
           soundEngine.playOutdoorPassingTrain();
         }
       },
+      onBaksoTing: () => {
+        if (
+          stateRef.current.screen === 'playing' &&
+          stateRef.current.isOnBreak &&
+          !stateRef.current.anyModalOpen
+        ) {
+          soundEngine.playBaksoBowlTing();
+        }
+      },
+      onRoadVehiclePass: (kind) => {
+        if (
+          stateRef.current.screen === 'playing' &&
+          stateRef.current.isOnBreak &&
+          !stateRef.current.anyModalOpen
+        ) {
+          soundEngine.playRoadVehiclePass(kind);
+        }
+      },
       onCashDrawerClosed: () => {
         soundEngine.playDrawerCloseThud();
         triggerHaptic('drawer_close');
@@ -1825,6 +1863,37 @@ export default function App() {
           soundEngine.unlock();
           soundEngine.playClick();
           setActiveFoodStall('makan');
+          return;
+        }
+        if (target === 'stall_bakso') {
+          soundEngine.unlock();
+          soundEngine.playClick();
+          setActiveFoodStall('bakso');
+          return;
+        }
+        if (target === 'desk_trinket') {
+          soundEngine.unlock();
+          if (activeTrinketId === 'trinket_maneki' || activeTrinketId === 'trinket_signal') {
+            soundEngine.playTrinketFidget();
+          } else if (activeTrinketId === 'trinket_piggy') {
+            soundEngine.playCoinKrincing();
+          } else if (activeTrinketId === 'trinket_candy') {
+            soundEngine.playCandyCrinkle();
+          } else if (activeTrinketId === 'trinket_fan') {
+            soundEngine.playWindBreeze();
+          } else {
+            soundEngine.playClick();
+          }
+          sceneRef.current?.triggerTrinketInteraction(activeTrinketId);
+          const def = DESK_TRINKETS.find((t) => t.id === activeTrinketId);
+          if (def && def.moodBonus) {
+            const nextMood = clampMood(mood + def.moodBonus);
+            setMood(nextMood);
+            persistCurrentSave({ mood: nextMood });
+            showFeedback(def.name, `${def.description} (+${def.moodBonus} mood)`);
+          } else {
+            showFeedback('Pajangan Meja', def ? def.description : 'Interaksi pajangan meja.');
+          }
           return;
         }
         if (target === 'return_door') {
@@ -3489,6 +3558,48 @@ export default function App() {
       mbankingTxns: nextTxns,
     });
     showFeedback('Pembelian Berhasil', `${item.name} sudah terpasang.`);
+  };
+
+  const handleBuyTrinket = (trinketId: DeskTrinketId) => {
+    const trinket = DESK_TRINKETS.find((t) => t.id === trinketId);
+    if (!trinket || ownedTrinkets.includes(trinketId) || personalBalance < trinket.price) return;
+    soundEngine.unlock();
+    soundEngine.playComplete();
+    const nextPersonal = personalBalance - trinket.price;
+    const nextOwned = [...ownedTrinkets, trinketId];
+    const nextTxns = appendMBankingTxn(mbankingTxns, {
+      title: `Pajangan: ${trinket.name}`,
+      amount: trinket.price,
+      kind: 'out',
+      dateLabel: formatShortDate(calendar),
+    });
+    setPersonalBalance(nextPersonal);
+    setOwnedTrinkets(nextOwned);
+    setActiveTrinketId(trinketId);
+    setMBankingTxns(nextTxns);
+    sceneRef.current?.setEquippedTrinket(trinketId, trinketState, photoAlbum);
+    persistCurrentSave({
+      personalBalance: nextPersonal,
+      ownedTrinkets: nextOwned,
+      activeTrinketId: trinketId,
+      mbankingTxns: nextTxns,
+    });
+    showFeedback('Pajangan Terpasang!', `${trinket.name} sudah menghiasi tepi meja.`);
+  };
+
+  const handleEquipTrinket = (trinketId: DeskTrinketId | null) => {
+    if (trinketId && !ownedTrinkets.includes(trinketId)) return;
+    soundEngine.unlock();
+    soundEngine.playClick();
+    setActiveTrinketId(trinketId);
+    sceneRef.current?.setEquippedTrinket(trinketId, trinketState, photoAlbum);
+    persistCurrentSave({ activeTrinketId: trinketId });
+    if (trinketId) {
+      const def = DESK_TRINKETS.find((t) => t.id === trinketId);
+      showFeedback('Pajangan Diganti', `${def?.name ?? 'Pajangan'} sekarang di tepi meja.`);
+    } else {
+      showFeedback('Pajangan Dilepas', 'Tepi meja kembali rapi.');
+    }
   };
 
   const handleReplyGroupChat = (messageId: string, optionIndex: number) => {
@@ -5195,7 +5306,13 @@ export default function App() {
         <ShopModal
           personalBalance={personalBalance}
           careerRank={careerRank}
+          baseSalary={getRankConfig(careerRank).baseSalary}
+          daysUntilPayday={getDaysUntilPayday(calendar)}
           ownedItems={ownedItems}
+          ownedTrinkets={ownedTrinkets}
+          activeTrinketId={activeTrinketId}
+          onBuyTrinket={handleBuyTrinket}
+          onEquipTrinket={handleEquipTrinket}
           savingsGoalId={savingsGoalId}
           savingsAccount={savingsAccount}
           onDepositSavings={handleDepositSavings}
@@ -5413,6 +5530,8 @@ export default function App() {
           stationName={activeStation.name}
           careerRank={careerRank}
           personalBalance={personalBalance}
+          baseSalary={getRankConfig(careerRank).baseSalary}
+          daysUntilPayday={getDaysUntilPayday(calendar)}
           legacyCount={legacyCount}
           textSize={settings.textSize ?? 'normal'}
           groupMessages={staffGroupMessages}
@@ -5506,6 +5625,8 @@ export default function App() {
         <FoodStallModal
           stall={activeFoodStall}
           personalBalance={personalBalance}
+          baseSalary={getRankConfig(careerRank).baseSalary}
+          daysUntilPayday={getDaysUntilPayday(calendar)}
           mood={mood}
           weather={currentWeather}
           hour={Math.floor(currentMinutes / 60)}

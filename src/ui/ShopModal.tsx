@@ -1,16 +1,26 @@
 import { useState } from 'react';
 import { Check, ShoppingBag, Target, Wallet, X } from 'lucide-react';
-import type { CareerRank, SavingsAccountState } from '../types/game';
+import type { CareerRank, DeskTrinketId, SavingsAccountState } from '../types/game';
 import { SHOP_ITEMS } from '../systems/shopSystem';
+import { DESK_TRINKETS } from '../systems/deskTrinketSystem';
 import { SAVINGS_GOALS, getSavingsGoalById } from '../systems/careerSystem';
 import { formatRupiah } from '../systems/ticketSystem';
+import { DeskPropIcon } from './DeskPropIcons';
+import { PersonalBalanceAlert } from './PersonalBalanceAlert';
 
 interface ShopModalProps {
   personalBalance: number;
   careerRank: CareerRank;
+  baseSalary?: number;
+  daysUntilPayday?: number;
   ownedItems: string[];
   savingsGoalId: string;
   savingsAccount?: SavingsAccountState;
+  ownedTrinkets?: DeskTrinketId[];
+  activeTrinketId?: DeskTrinketId | null;
+  onBuyTrinket?: (trinketId: DeskTrinketId) => void;
+  onEquipTrinket?: (trinketId: DeskTrinketId | null) => void;
+  initialTab?: 'upgrade' | 'decor' | 'pajangan' | 'tabungan';
   onDepositSavings?: (amount: number) => void;
   onWithdrawSavings?: (amount: number) => void;
   onBuyItem: (itemId: string) => void;
@@ -21,16 +31,23 @@ interface ShopModalProps {
 export function ShopModal({
   personalBalance,
   careerRank,
+  baseSalary = 2500000,
+  daysUntilPayday = 15,
   ownedItems,
   savingsGoalId,
   savingsAccount,
+  ownedTrinkets = [],
+  activeTrinketId = null,
+  onBuyTrinket,
+  onEquipTrinket,
+  initialTab = 'upgrade',
   onDepositSavings,
   onWithdrawSavings,
   onBuyItem,
   onSelectGoal,
   onClose,
 }: ShopModalProps) {
-  const [tab, setTab] = useState<'upgrade' | 'decor' | 'tabungan'>('upgrade');
+  const [tab, setTab] = useState<'upgrade' | 'decor' | 'pajangan' | 'tabungan'>(initialTab);
   const activeGoal = getSavingsGoalById(savingsGoalId);
   const totalSaved = personalBalance + (savingsAccount?.balance ?? 0);
   const goalPct = Math.min(
@@ -39,34 +56,48 @@ export function ShopModal({
   );
 
   const visibleItems = SHOP_ITEMS.filter((i) => i.category === tab);
+  const minUnownedPrice =
+    tab === 'pajangan'
+      ? DESK_TRINKETS.filter((t) => !ownedTrinkets.includes(t.id)).reduce<number | undefined>(
+          (min, t) => (min === undefined || t.price < min ? t.price : min),
+          undefined,
+        )
+      : tab === 'upgrade' || tab === 'decor'
+        ? visibleItems
+            .filter((i) => !ownedItems.includes(i.id))
+            .reduce<number | undefined>(
+              (min, i) => (min === undefined || i.price < min ? i.price : min),
+              undefined,
+            )
+        : undefined;
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f1914]/76 p-3 sm:p-4">
+    <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f1914]/76 p-2.5 sm:p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="shop-title"
-        className="flex max-h-[90vh] w-full max-w-lg flex-col animate-panel-in rounded-2xl border-2 border-[#c58a2c]/55 bg-[#f4efe4] text-[#182620] shadow-2xl"
+        className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden animate-panel-in rounded-2xl border-2 border-[#c58a2c]/55 bg-[#f4efe4] text-[#182620] shadow-2xl sm:max-w-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#1e332b]/12 px-4 py-3.5 sm:px-5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1e332b] text-[#e8c373]">
+        <div className="flex items-center justify-between border-b border-[#1e332b]/12 px-3.5 py-3 sm:px-5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#1e332b] text-[#e8c373]">
               <ShoppingBag className="h-4 w-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2
                 id="shop-title"
-                className="text-base font-bold text-[#182620] sm:text-lg"
+                className="truncate text-base font-bold text-[#182620] sm:text-lg"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
                 Toko & Katalog Meja
               </h2>
               <div className="flex items-center gap-2 text-xs text-[#52615a]">
-                <span>{careerRank}</span>
+                <span className="truncate">{careerRank}</span>
                 <span aria-hidden="true">·</span>
                 <span className="flex items-center gap-1 font-mono font-semibold tabular-nums text-[#2b7352]">
-                  <Wallet className="h-3 w-3" />
+                  <Wallet className="h-3 w-3 shrink-0" />
                   {formatRupiah(personalBalance)}
                 </span>
               </div>
@@ -76,18 +107,19 @@ export function ShopModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup toko"
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-[#3d4d46] hover:bg-[#e5dcc9]"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#3d4d46] hover:bg-[#e5dcc9]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="grid grid-cols-3 gap-1 border-b border-[#1e332b]/10 bg-[#eae1cf] p-1.5">
+        <div className="grid grid-cols-4 gap-1 border-b border-[#1e332b]/10 bg-[#eae1cf] p-1.5">
           {(
             [
               { id: 'upgrade', label: 'Alat Kerja' },
               { id: 'decor', label: 'Dekorasi 3D' },
+              { id: 'pajangan', label: 'Pajangan' },
               { id: 'tabungan', label: 'Tabungan' },
             ] as const
           ).map((t) => (
@@ -106,10 +138,20 @@ export function ShopModal({
           ))}
         </div>
 
+        {/* Compact Salary / Personal Balance Alert Banner */}
+        <div className="shrink-0 border-b border-[#1e332b]/10 bg-[#efe7d6] px-3 py-2 sm:px-4">
+          <PersonalBalanceAlert
+            personalBalance={personalBalance}
+            baseSalary={baseSalary}
+            daysUntilPayday={daysUntilPayday}
+            minItemPrice={minUnownedPrice}
+          />
+        </div>
+
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-4">
           {tab === 'tabungan' ? (
-            <>
+            <div className="space-y-2.5">
               <div className="rounded-xl border border-[#1e332b]/12 bg-[#ebe2cf] p-3.5">
                 <div className="flex items-center justify-between text-xs font-semibold text-[#1e332b]">
                   <span className="flex items-center gap-1.5">
@@ -150,7 +192,7 @@ export function ShopModal({
                       type="button"
                       disabled={personalBalance < 100000}
                       onClick={() => onDepositSavings(100000)}
-                      className="min-h-[36px] rounded-lg bg-[#2b7352] px-2 font-semibold text-[#f4efe4] hover:bg-[#338761] disabled:bg-[#b8c4bc]"
+                      className="min-h-[38px] rounded-lg bg-[#2b7352] px-2 font-semibold text-[#f4efe4] hover:bg-[#338761] disabled:bg-[#b8c4bc]"
                     >
                       Simpan +100rb
                     </button>
@@ -158,7 +200,7 @@ export function ShopModal({
                       type="button"
                       disabled={savingsAccount.balance < 100000}
                       onClick={() => onWithdrawSavings(100000)}
-                      className="min-h-[36px] rounded-lg border border-[#1e332b]/22 bg-[#f4efe4] px-2 font-semibold text-[#182620] hover:bg-[#e5dcc9] disabled:opacity-50"
+                      className="min-h-[38px] rounded-lg border border-[#1e332b]/22 bg-[#f4efe4] px-2 font-semibold text-[#182620] hover:bg-[#e5dcc9] disabled:opacity-50"
                     >
                       Tarik 100rb
                     </button>
@@ -198,53 +240,144 @@ export function ShopModal({
                   );
                 })}
               </div>
-            </>
-          ) : (
-            visibleItems.map((item) => {
-              const owned = ownedItems.includes(item.id);
-              const canAfford = personalBalance >= item.price;
-              return (
-                <div
-                  key={item.id}
-                  className="flex flex-col gap-2 rounded-xl border border-[#1e332b]/15 bg-[#efe6d4] p-3.5 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span className="text-sm font-bold text-[#182620]">{item.name}</span>
-                      <span className="text-[11px] font-medium text-[#2b7352]">
-                        {item.effectLabel}
-                      </span>
+            </div>
+          ) : tab === 'pajangan' ? (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              {DESK_TRINKETS.map((trinket) => {
+                const owned = ownedTrinkets.includes(trinket.id);
+                const isActive = activeTrinketId === trinket.id;
+                const canAfford = personalBalance >= trinket.price;
+                return (
+                  <div
+                    key={trinket.id}
+                    className={`flex flex-col rounded-xl border p-2.5 transition-colors ${
+                      isActive
+                        ? 'border-[#2b7352] bg-[#e6f0eb]'
+                        : 'border-[#1e332b]/15 bg-[#efe6d4]'
+                    }`}
+                  >
+                    <div className="flex flex-col items-center text-center">
+                      <DeskPropIcon id={trinket.id} className="h-16 w-16" />
+                      <h3 className="mt-2 line-clamp-2 text-xs font-bold leading-tight text-[#182620]">
+                        {trinket.name}
+                      </h3>
+                      <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[#4e5f57]">
+                        {trinket.subtitle}
+                      </p>
                     </div>
-                    <p className="mt-0.5 text-xs text-[#4e5f57]">{item.description}</p>
-                  </div>
 
-                  <div className="flex shrink-0 items-center justify-between gap-2 sm:flex-col sm:items-end">
-                    <span className="font-mono text-xs font-bold tabular-nums text-[#1e332b]">
-                      {formatRupiah(item.price)}
-                    </span>
-                    {owned ? (
-                      <span className="flex min-h-[36px] items-center gap-1 rounded-lg bg-[#2b7352]/15 px-3 text-xs font-semibold text-[#2b7352]">
-                        <Check className="h-3.5 w-3.5" />
-                        Dimiliki
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!canAfford}
-                        onClick={() => onBuyItem(item.id)}
-                        className={`min-h-[38px] rounded-lg px-3.5 text-xs font-semibold transition-colors ${
-                          canAfford
-                            ? 'bg-[#2b7352] text-[#f7f2e8] hover:bg-[#338761]'
-                            : 'cursor-not-allowed bg-[#d4cab7] text-[#6d6a60]'
-                        }`}
-                      >
-                        {canAfford ? 'Beli' : 'Saldo Kurang'}
-                      </button>
-                    )}
+                    <div className="mt-auto pt-2.5 text-center">
+                      <div className="mb-1.5 font-mono text-[11px] font-bold tabular-nums text-[#1e332b]">
+                        {isActive ? (
+                          <span className="inline-flex items-center gap-1 text-[#2b7352]">
+                            <Check className="h-3 w-3" />
+                            Terpasang
+                          </span>
+                        ) : owned ? (
+                          <span className="text-[#4e5f57]">Dimiliki</span>
+                        ) : (
+                          formatRupiah(trinket.price)
+                        )}
+                      </div>
+
+                      {owned ? (
+                        isActive ? (
+                          <button
+                            type="button"
+                            onClick={() => onEquipTrinket?.(null)}
+                            className="min-h-[36px] w-full rounded-lg border border-[#1e332b]/20 bg-[#f4efe4] px-2 text-[11px] font-semibold text-[#52615a] hover:bg-[#e5dcc9] active:scale-95"
+                          >
+                            Lepas
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onEquipTrinket?.(trinket.id)}
+                            className="min-h-[36px] w-full rounded-lg bg-[#1e332b] px-2 text-[11px] font-semibold text-[#f4efe4] hover:bg-[#284238] active:scale-95"
+                          >
+                            Pasang
+                          </button>
+                        )
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!canAfford}
+                          onClick={() => onBuyTrinket?.(trinket.id)}
+                          className={`min-h-[36px] w-full rounded-lg px-2 text-[11px] font-semibold transition-colors ${
+                            canAfford
+                              ? 'bg-[#2b7352] text-[#f7f2e8] hover:bg-[#338761] active:scale-95'
+                              : 'cursor-not-allowed bg-[#d4cab7] text-[#6d6a60]'
+                          }`}
+                        >
+                          {canAfford ? 'Beli' : 'Kurang'}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              {visibleItems.map((item) => {
+                const owned = ownedItems.includes(item.id);
+                const canAfford = personalBalance >= item.price;
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex flex-col rounded-xl border p-2.5 transition-colors ${
+                      owned
+                        ? 'border-[#2b7352]/40 bg-[#e6f0eb]'
+                        : 'border-[#1e332b]/15 bg-[#efe6d4]'
+                    }`}
+                  >
+                    <div className="flex flex-col items-center text-center">
+                      <DeskPropIcon id={item.id} className="h-16 w-16" />
+                      <h3 className="mt-2 line-clamp-2 text-xs font-bold leading-tight text-[#182620]">
+                        {item.name}
+                      </h3>
+                      <p className="mt-0.5 text-[10px] font-medium text-[#2b7352]">
+                        {item.effectLabel}
+                      </p>
+                      <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[#4e5f57]">
+                        {item.description}
+                      </p>
+                    </div>
+
+                    <div className="mt-auto pt-2.5 text-center">
+                      <div className="mb-1.5 font-mono text-[11px] font-bold tabular-nums text-[#1e332b]">
+                        {owned ? (
+                          <span className="inline-flex items-center gap-1 text-[#2b7352]">
+                            <Check className="h-3 w-3" />
+                            {item.category === 'decor' ? 'Terpasang' : 'Dimiliki'}
+                          </span>
+                        ) : (
+                          formatRupiah(item.price)
+                        )}
+                      </div>
+                      {owned ? (
+                        <div className="flex min-h-[36px] w-full items-center justify-center rounded-lg bg-[#2b7352]/15 text-[11px] font-semibold text-[#2b7352]">
+                          Aktif
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!canAfford}
+                          onClick={() => onBuyItem(item.id)}
+                          className={`min-h-[36px] w-full rounded-lg px-2 text-[11px] font-semibold transition-colors ${
+                            canAfford
+                              ? 'bg-[#2b7352] text-[#f7f2e8] hover:bg-[#338761] active:scale-95'
+                              : 'cursor-not-allowed bg-[#d4cab7] text-[#6d6a60]'
+                          }`}
+                        >
+                          {canAfford ? 'Beli' : 'Kurang'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>

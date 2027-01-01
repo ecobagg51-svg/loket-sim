@@ -135,6 +135,34 @@ export const FOOD_COURT_MENU: FoodMenuItem[] = [
     moodBoost: 24,
     description: 'Ayam krispi sambal bawang pedas gurih + nasi pulen & lalapan.',
   },
+  // Gerobak Mie Ayam & Bakso
+  {
+    id: 'mie_ayam',
+    stall: 'bakso',
+    name: 'Mie Ayam Hangat',
+    price: 15000,
+    energyBoost: 28,
+    moodBoost: 18,
+    description: 'Mie kuning kenyal dengan potongan ayam semur kecap gurih, sawi hijau & pangsit renyah.',
+  },
+  {
+    id: 'bakso_kuah',
+    stall: 'bakso',
+    name: 'Bakso Kuah Sapi Asli',
+    price: 16000,
+    energyBoost: 32,
+    moodBoost: 24,
+    description: 'Bakso daging sapi halus & urat dalam kuah kaldu sapi bening panas bertabur seledri dan bawang goreng (bonus ekstra saat hujan/mendung).',
+  },
+  {
+    id: 'mie_ayam_bakso',
+    stall: 'bakso',
+    name: 'Mie Ayam Bakso Komplit',
+    price: 22000,
+    energyBoost: 48,
+    moodBoost: 32,
+    description: 'Porsi komplit mie ayam gurih dengan dua butir bakso sapi kenyal kuah kaldu segar. Pemulihan mood & energi maksimal!',
+  },
 ];
 
 export function getRegionalSnackId(stationId: StationId = 'pinggiran'): FoodItemId {
@@ -156,6 +184,9 @@ export function getMenuForStall(
   hour = 12,
   stationId: StationId = 'pinggiran',
 ): FoodMenuItem[] {
+  if (stall === 'bakso') {
+    return FOOD_COURT_MENU.filter((item) => item.stall === 'bakso');
+  }
   if (stall === 'makan') {
     return FOOD_COURT_MENU.filter((item) => item.stall === 'makan');
   }
@@ -177,6 +208,12 @@ export function getStallTitle(
   stall: FoodStallId,
   stationId: StationId = 'pinggiran',
 ): { title: string; subtitle: string } {
+  if (stall === 'bakso') {
+    return {
+      title: 'Gerobak Mie Ayam & Bakso Pak Min',
+      subtitle: 'Mie ayam kenyal & bakso sapi kuah kaldu sapi hangat',
+    };
+  }
   if (stall === 'jajan') {
     const daerahLabel =
       stationId === 'hub'

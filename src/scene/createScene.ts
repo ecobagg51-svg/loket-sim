@@ -18,16 +18,20 @@ import type {
   CustomizationState,
   DeskLampColorId,
   FanSpeed,
+  FoodItemId,
   GraphicsQualityMode,
   InteractiveTarget,
   LostItemType,
   PassengerAppearance,
   PassengerPhase,
+  PhotoSnapshot,
   QrisStatus,
   SnackTypeId,
   SpecialEventType,
   StationId,
   WeatherType,
+  DeskTrinketId,
+  DeskTrinketState,
 } from '../types/game';
 
 export interface SceneController {
@@ -93,6 +97,14 @@ export interface SceneController {
   setHtMutedVisual: (muted: boolean) => void;
   setDeskCrumbsVisible: (visible: boolean) => void;
   setCoffeeWarmth: (level: number) => void;
+  setEquippedTrinket: (
+    trinketId: DeskTrinketId | null,
+    state?: DeskTrinketState,
+    albumPhotos?: PhotoSnapshot[],
+  ) => void;
+  triggerTrinketInteraction: (trinketId?: DeskTrinketId | null) => void;
+  getEquippedTrinketId: () => DeskTrinketId | null;
+  setOutdoorTableFood: (foodId: FoodItemId | null) => void;
   setScreensaverContext: (
     activeOrderPresent: boolean,
     modalOpen: boolean,
@@ -166,6 +178,8 @@ export function createStationScene(
     onTrainDeparting?: () => void;
     onTrainWaveOpportunity?: () => void;
     onOutdoorTrainPass?: () => void;
+    onBaksoTing?: () => void;
+    onRoadVehiclePass?: (kind: 'motor' | 'mobil' | 'angkot') => void;
     onPassengerArrived: () => void;
     onPassengerLeft: () => void;
     onCashDrawerClosed?: () => void;
@@ -732,7 +746,13 @@ export function createStationScene(
     // 2a. Keep sky dome centered on camera & tick outdoor ambient animation during break mode
     skyDome.position.copy(camera.position);
     if (breakModeActive) {
-      foodCourt.update(dt, elapsed, callbacks.onOutdoorTrainPass);
+      foodCourt.update(
+        dt,
+        elapsed,
+        callbacks.onOutdoorTrainPass,
+        callbacks.onBaksoTing,
+        callbacks.onRoadVehiclePass,
+      );
     }
 
     // 2b. Power flicker / emergency light / wall switch / platform lamp outage modulation
@@ -1196,6 +1216,7 @@ export function createStationScene(
       sunLight.castShadow = !isLow && !isSoftwareGl;
       renderer.shadowMap.enabled = !isLow && !isSoftwareGl;
       weatherSys.setLowQuality(isLow);
+      foodCourt.setLowQuality(isLow);
       setPbrQualityMode(isLow);
     },
     setStampInkLow(low: boolean) {
@@ -1270,6 +1291,18 @@ export function createStationScene(
     },
     setCoffeeWarmth(level: number) {
       coffeeWarmth = level;
+    },
+    setEquippedTrinket(trinketId, state, albumPhotos) {
+      booth.deskProps.setEquippedTrinket(trinketId, state, albumPhotos);
+    },
+    triggerTrinketInteraction(trinketId) {
+      booth.deskProps.triggerTrinketInteraction(trinketId);
+    },
+    getEquippedTrinketId() {
+      return booth.deskProps.getEquippedTrinketId();
+    },
+    setOutdoorTableFood(foodId) {
+      foodCourt.setOutdoorTableFood(foodId);
     },
     setScreensaverContext(activeOrderPresent: boolean, modalOpen: boolean, clockLabel: string, stationName: string) {
       ssOrderActive = activeOrderPresent;

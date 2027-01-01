@@ -120,6 +120,16 @@ export function createNewSave(
     platformSafetyReports: 0,
     hasCompletedTutorial: options?.hasCompletedTutorial ?? false,
     staffName: cleanName,
+    ownedTrinkets: [],
+    activeTrinketId: null,
+    trinketState: {
+      diffuserActive: false,
+      neonActive: false,
+      piggySavings: 0,
+      candyCount: 5,
+      polaroidPhotoIndex: 0,
+    },
+    outdoorSittingFood: null,
   };
 }
 
@@ -495,6 +505,24 @@ export function loadSaveData(): SaveData | null {
         typeof parsed.staffName === 'string' && parsed.staffName.trim().length > 0
           ? parsed.staffName.trim().slice(0, 24)
           : 'Petugas',
+      ownedTrinkets: Array.isArray(parsed.ownedTrinkets)
+        ? parsed.ownedTrinkets.filter((x): x is import('../types/game').DeskTrinketId => typeof x === 'string')
+        : [],
+      activeTrinketId:
+        typeof parsed.activeTrinketId === 'string'
+          ? (parsed.activeTrinketId as import('../types/game').DeskTrinketId)
+          : null,
+      trinketState: {
+        diffuserActive: Boolean(parsed.trinketState?.diffuserActive),
+        neonActive: Boolean(parsed.trinketState?.neonActive),
+        piggySavings: Math.max(0, Number(parsed.trinketState?.piggySavings) || 0),
+        candyCount: typeof parsed.trinketState?.candyCount === 'number'
+          ? Math.max(0, Math.min(10, parsed.trinketState.candyCount))
+          : 5,
+        polaroidPhotoIndex: Math.max(0, Number(parsed.trinketState?.polaroidPhotoIndex) || 0),
+      },
+      outdoorSittingFood:
+        typeof parsed.outdoorSittingFood === 'string' ? parsed.outdoorSittingFood : null,
     };
   } catch {
     return null;

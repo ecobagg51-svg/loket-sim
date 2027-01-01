@@ -1565,6 +1565,229 @@ class SoundEngine {
     ng.connect(targetBus);
     noise.start(now);
   }
+
+  /** Ketukan sendok ke mangkuk keramik bakso ("ting-ting-ting") khas gerobak stasiun */
+  public playBaksoBowlTing(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+    const targetBus = this.exteriorBus ?? this.masterGain;
+
+    // 3 successive melodic high-frequency ceramic strikes
+    const hits = [0.0, 0.14, 0.29];
+    const freqs = [2840, 2860, 2840];
+    hits.forEach((offset, idx) => {
+      const strikeTime = now + offset;
+      // Primary sine resonance
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freqs[idx], strikeTime);
+
+      gain.gain.setValueAtTime(0.001, strikeTime);
+      gain.gain.linearRampToValueAtTime(0.12, strikeTime + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0005, strikeTime + 0.22);
+
+      // Metallic high overtone harmonic
+      const overtone = ctx.createOscillator();
+      const overGain = ctx.createGain();
+      overtone.type = 'sine';
+      overtone.frequency.setValueAtTime(freqs[idx] * 2.38, strikeTime);
+      overGain.gain.setValueAtTime(0.001, strikeTime);
+      overGain.gain.linearRampToValueAtTime(0.035, strikeTime + 0.002);
+      overGain.gain.exponentialRampToValueAtTime(0.0002, strikeTime + 0.08);
+
+      osc.connect(gain);
+      gain.connect(targetBus);
+      overtone.connect(overGain);
+      overGain.connect(targetBus);
+
+      osc.start(strikeTime);
+      osc.stop(strikeTime + 0.24);
+      overtone.start(strikeTime);
+      overtone.stop(strikeTime + 0.1);
+    });
+  }
+
+  /** Bunyi koin gemerincing ("krincing") saat memasukkan/menarik receh celengan ayam jago */
+  public playCoinKrincing(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+
+    // Clattering metallic coins
+    [
+      { delay: 0.0, f: 1980, vol: 0.14 },
+      { delay: 0.045, f: 2640, vol: 0.11 },
+      { delay: 0.09, f: 2200, vol: 0.13 },
+      { delay: 0.14, f: 3120, vol: 0.08 },
+    ].forEach(({ delay, f, vol }) => {
+      const t = now + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.05, t + 0.08);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(vol, t + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.18);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+
+      osc.start(t);
+      osc.stop(t + 0.2);
+    });
+  }
+
+  /** Suara kresek bungkus plastik permen kaca saat diambil */
+  public playCandyCrinkle(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+
+    const dur = 0.24;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i += 1) {
+      const t = i / ctx.sampleRate;
+      const grain = Math.random() > 0.82 ? (Math.random() * 2 - 1) * 1.8 : 0;
+      const env = Math.sin((t / dur) * Math.PI);
+      data[i] = grain * env;
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 3200;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.09, now);
+    noise.connect(hp);
+    hp.connect(gain);
+    gain.connect(this.masterGain);
+    noise.start(now);
+  }
+
+  /** Bunyi fidgeting lembut / ketukan kecil boneka bobblehead / semboyan mini */
+  public playTrinketFidget(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(680, now);
+    osc.frequency.exponentialRampToValueAtTime(320, now + 0.12);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.12, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.14);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  /** Semilir angin sejuk dari kibasan kipas anyaman bambu */
+  public playWindBreeze(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+
+    const dur = 0.48;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * 0.7;
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(500, now);
+    bp.frequency.exponentialRampToValueAtTime(950, now + 0.2);
+    bp.frequency.exponentialRampToValueAtTime(420, now + dur);
+    bp.Q.value = 1.8;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.1, now + 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    noise.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.masterGain);
+    noise.start(now);
+  }
+
+  /** Suara sayup-sayup kendaraan lewat dari arah jalan raya depan stasiun */
+  public playRoadVehiclePass(kind: 'motor' | 'mobil' | 'angkot'): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+    const targetBus = this.exteriorBus ?? this.masterGain;
+
+    const dur = kind === 'motor' ? 1.35 : kind === 'mobil' ? 1.75 : 2.1;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let lpState = 0;
+    for (let i = 0; i < len; i += 1) {
+      const white = Math.random() * 2 - 1;
+      lpState = (lpState + 0.08 * white) / 1.08;
+      data[i] = lpState * 1.65;
+    }
+
+    // Soft tire/air whoosh with bandpass sweep
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = kind === 'motor' ? 1.6 : 0.9;
+    const peakFreq = kind === 'motor' ? 780 : kind === 'mobil' ? 420 : 340;
+    bp.frequency.setValueAtTime(peakFreq * 0.72, now);
+    bp.frequency.linearRampToValueAtTime(peakFreq, now + dur * 0.45);
+    bp.frequency.exponentialRampToValueAtTime(peakFreq * 0.5, now + dur);
+
+    const whooshGain = ctx.createGain();
+    const maxVol = kind === 'motor' ? 0.032 : kind === 'mobil' ? 0.038 : 0.044;
+    whooshGain.gain.setValueAtTime(0.0005, now);
+    whooshGain.gain.linearRampToValueAtTime(maxVol, now + dur * 0.44);
+    whooshGain.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+
+    noise.connect(bp);
+    bp.connect(whooshGain);
+    whooshGain.connect(targetBus);
+    noise.start(now);
+
+    // Subtle distant engine hum with gentle Doppler falloff
+    const osc = ctx.createOscillator();
+    const oscLp = ctx.createBiquadFilter();
+    const oscGain = ctx.createGain();
+    osc.type = kind === 'motor' ? 'sawtooth' : 'triangle';
+    const baseHz = kind === 'motor' ? 165 : kind === 'mobil' ? 78 : 68;
+    osc.frequency.setValueAtTime(baseHz * 1.12, now);
+    osc.frequency.linearRampToValueAtTime(baseHz * 1.0, now + dur * 0.48);
+    osc.frequency.exponentialRampToValueAtTime(baseHz * 0.78, now + dur);
+
+    oscLp.type = 'lowpass';
+    oscLp.frequency.value = kind === 'motor' ? 420 : 210;
+    oscGain.gain.setValueAtTime(0.0005, now);
+    oscGain.gain.linearRampToValueAtTime(kind === 'motor' ? 0.011 : 0.014, now + dur * 0.45);
+    oscGain.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+
+    osc.connect(oscLp);
+    oscLp.connect(oscGain);
+    oscGain.connect(targetBus);
+    osc.start(now);
+    osc.stop(now + dur + 0.04);
+  }
 }
 
 export const soundEngine = new SoundEngine();

@@ -127,6 +127,8 @@ export type InteractiveTarget =
   | 'back_door'
   | 'stall_jajan'
   | 'stall_makan'
+  | 'stall_bakso'
+  | 'desk_trinket'
   | 'return_door'
   | 'waste_bin'
   | 'failed_ticket'
@@ -147,12 +149,14 @@ export type InteractiveTarget =
   | 'ht_mute'
   | 'desk_crumbs';
 
-export type FoodStallId = 'jajan' | 'makan';
+export type FoodStallId = 'jajan' | 'makan' | 'bakso';
 
 export type FoodItemId =
   | 'cilok'
   | 'es_teh'
   | 'bakso_kuah'
+  | 'mie_ayam'
+  | 'mie_ayam_bakso'
   | 'wedang_jahe'
   | 'es_jeruk'
   | 'ketoprak'
@@ -366,6 +370,36 @@ export interface CustomizationState {
   activeStickers: string[];
   ownedKeychains: string[];
   activeKeychainId: string | null;
+}
+
+export type DeskTrinketId =
+  | 'trinket_maneki'
+  | 'trinket_plant'
+  | 'trinket_polaroid'
+  | 'trinket_signal'
+  | 'trinket_piggy'
+  | 'trinket_fan'
+  | 'trinket_snowglobe'
+  | 'trinket_diffuser'
+  | 'trinket_candy'
+  | 'trinket_neon';
+
+export interface DeskTrinketDef {
+  id: DeskTrinketId;
+  name: string;
+  subtitle: string;
+  price: number;
+  description: string;
+  interactionHint: string;
+  moodBonus?: number;
+}
+
+export interface DeskTrinketState {
+  diffuserActive?: boolean;
+  neonActive?: boolean;
+  piggySavings?: number;
+  candyCount?: number;
+  polaroidPhotoIndex?: number;
 }
 
 export interface StaffChatOption {
@@ -940,6 +974,11 @@ export interface SaveData {
   hasCompletedTutorial?: boolean;
   // Optional player/staff name chosen in NewGameModal
   staffName?: string;
+  // Fase 1 desk trinkets & outdoor eating (backward compatible)
+  ownedTrinkets?: DeskTrinketId[];
+  activeTrinketId?: DeskTrinketId | null;
+  trinketState?: DeskTrinketState;
+  outdoorSittingFood?: FoodItemId | null;
 }
 
 export interface FeedbackMessage {

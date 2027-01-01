@@ -1,6 +1,8 @@
-import { Bike, Coffee, X } from 'lucide-react';
+import { Bike, X } from 'lucide-react';
 import { DELIVERY_MENU, type DeliveryItemDef } from '../../systems/phoneAppsSystem';
 import { formatRupiah } from '../../systems/ticketSystem';
+import { FoodIcon } from '../FoodIcons';
+import { PersonalBalanceAlert } from '../PersonalBalanceAlert';
 
 export interface ActiveDeliveryState {
   itemName: string;
@@ -10,6 +12,8 @@ export interface ActiveDeliveryState {
 
 interface DeliveryAppProps {
   personalBalance: number;
+  baseSalary?: number;
+  daysUntilPayday?: number;
   activeDelivery: ActiveDeliveryState | null;
   onOrder: (item: DeliveryItemDef) => void;
   onBack: () => void;
@@ -17,10 +21,17 @@ interface DeliveryAppProps {
 
 export function DeliveryApp({
   personalBalance,
+  baseSalary = 2500000,
+  daysUntilPayday = 15,
   activeDelivery,
   onOrder,
   onBack,
 }: DeliveryAppProps) {
+  const cheapestItem = DELIVERY_MENU.reduce<number>(
+    (min, item) => (item.price < min ? item.price : min),
+    DELIVERY_MENU[0]?.price ?? 0,
+  );
+
   return (
     <div className="flex h-full flex-col bg-[#f4efe4] text-[#182620]">
       <div className="flex items-center justify-between bg-[#1e332b] px-3.5 py-2.5 text-[#f4efe4]">
@@ -46,6 +57,14 @@ export function DeliveryApp({
       </div>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+        <PersonalBalanceAlert
+          personalBalance={personalBalance}
+          baseSalary={baseSalary}
+          daysUntilPayday={daysUntilPayday}
+          minItemPrice={cheapestItem}
+          compact
+        />
+
         {activeDelivery && (
           <div className="rounded-xl border border-[#c58a2c]/65 bg-[#fcf3e0] p-3 text-[#4d340d]">
             <div className="flex items-center justify-between gap-2 text-xs font-bold">
@@ -72,32 +91,28 @@ export function DeliveryApp({
           </div>
         )}
 
-        <div className="space-y-2">
+        <div className="grid grid-cols-1 gap-2 landscape:grid-cols-2">
           {DELIVERY_MENU.map((item) => {
             const canAfford = personalBalance >= item.price;
             const disabled = !canAfford || Boolean(activeDelivery);
             return (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-2.5 rounded-xl border border-[#d6cab2] bg-[#efe6d4] p-2.5"
+                className="flex flex-col justify-between gap-2 rounded-xl border border-[#d6cab2] bg-[#efe6d4] p-2.5"
               >
-                <div className="flex min-w-0 items-start gap-2">
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1e332b] text-[#e8c373]">
-                    <Coffee className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <FoodIcon id={item.id} className="h-12 w-12" />
+                  <div className="min-w-0 flex-1">
                     <div className="truncate text-xs font-bold text-[#182620]">{item.name}</div>
-                    <p className="text-[10px] leading-snug text-[#52615a]">{item.description}</p>
-                    <div className="mt-1 flex gap-1.5 text-[9px] font-bold">
-                      <span className="rounded bg-[#1e332b] px-1.5 py-0.5 text-[#e8c373]">
-                        {formatRupiah(item.price)}
-                      </span>
-                      <span className="rounded bg-[#d7efe1] px-1.5 py-0.5 text-[#1f5c3e]">
-                        +{item.moodBoost} mood
-                      </span>
-                      <span className="rounded bg-[#e6dcc8] px-1.5 py-0.5 text-[#4e5f57]">
-                        ~{item.etaSeconds} dtk
-                      </span>
+                    <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[#52615a]">
+                      {item.description}
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[10px] font-semibold">
+                      <span className="font-mono text-[#1e332b]">{formatRupiah(item.price)}</span>
+                      <span aria-hidden="true" className="text-[#8a8376]">·</span>
+                      <span className="text-[#2b7352]">+{item.moodBoost} mood</span>
+                      <span aria-hidden="true" className="text-[#8a8376]">·</span>
+                      <span className="text-[#5a665f]">~{item.etaSeconds}d</span>
                     </div>
                   </div>
                 </div>
@@ -105,9 +120,9 @@ export function DeliveryApp({
                   type="button"
                   disabled={disabled}
                   onClick={() => onOrder(item)}
-                  className="min-h-[40px] shrink-0 rounded-xl bg-[#a8523a] px-3 text-[11px] font-bold text-[#fff8ee] disabled:opacity-40 active:scale-95"
+                  className="min-h-[38px] w-full rounded-xl bg-[#a8523a] px-3 text-[11px] font-bold text-[#fff8ee] hover:bg-[#93442e] disabled:cursor-not-allowed disabled:opacity-40 active:scale-95"
                 >
-                  Pesan
+                  {canAfford ? 'Pesan' : 'Uang Kurang'}
                 </button>
               </div>
             );

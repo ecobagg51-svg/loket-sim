@@ -33,6 +33,8 @@ export const INTERACTIVE_LABELS: Record<InteractiveTarget, string> = {
   back_door: 'Pintu Keluar (Istirahat)',
   stall_jajan: 'Gerobak Jajan',
   stall_makan: 'Warung Makan',
+  stall_bakso: 'Gerobak Bakso & Mie Ayam',
+  desk_trinket: 'Pajangan Meja',
   return_door: 'Masuk Kembali ke Loket',
   waste_bin: 'Tempat Sampah Kertas',
   failed_ticket: 'Kertas Gagal Cetak',

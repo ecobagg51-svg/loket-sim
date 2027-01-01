@@ -8,6 +8,11 @@ import {
   unregisterPbrMaterial,
 } from './textures';
 
+import {
+  buildOutsideRoad,
+  type RoadVehicleKind,
+} from './outsideRoadBuilder';
+
 export type OutdoorLightingMood = 'day' | 'dusk_overcast' | 'night';
 
 export interface FoodCourtRefs {
@@ -18,10 +23,18 @@ export interface FoodCourtRefs {
   walkBounds: WalkBounds;
   setNightMode: (isNight: boolean) => void;
   setLightingMood: (mood: OutdoorLightingMood) => void;
+  setLowQuality: (isLow: boolean) => void;
   updateStationName: (name: string, code: string) => void;
   benchSeatPos: THREE.Vector3;
   benchSeatYaw: number;
-  update: (dt: number, elapsed: number, onTrainPass?: () => void) => void;
+  setOutdoorTableFood: (foodId: string | null) => void;
+  update: (
+    dt: number,
+    elapsed: number,
+    onTrainPass?: () => void,
+    onBaksoTing?: () => void,
+    onRoadVehiclePass?: (kind: RoadVehicleKind) => void,
+  ) => void;
   dispose: () => void;
 }
 
@@ -245,6 +258,10 @@ export function buildOutsideFoodCourt(
   const vendorBobs: Array<{ obj: THREE.Object3D; baseY: number; phase: number }> = [];
   const idleWaiters: Array<{ obj: THREE.Object3D; baseY: number; baseRotY: number; phase: number }> = [];
   const steamPuffs: THREE.Mesh[] = [];
+  const baksoSteamPuffs: THREE.Mesh[] = [];
+  const tableFoodSteamPuffs: THREE.Mesh[] = [];
+  let tableFoodBowlGroup: THREE.Group | null = null;
+  let baksoTingTimer = 14 + Math.random() * 8;
   const driftingClouds: Array<{ obj: THREE.Group; speed: number; minX: number; maxX: number }> = [];
   const pedestrians: Array<{
     root: THREE.Group;
@@ -288,6 +305,74 @@ export function buildOutsideFoodCourt(
     return sh;
   };
 
+  const createNpc = (opts: {
+    shirt: number;
+    pants: number;
+    skin?: number;
+    hair?: number;
+    hat?: number;
+    apron?: number;
+    collar?: number;
+    bag?: number;
+    seated?: boolean;
+  }) => {
+    const g = new THREE.Group();
+    const skinMat = track(new THREE.MeshStandardMaterial({ color: opts.skin ?? 0xd7a880, roughness: 0.8 }));
+    const shirtMat = track(new THREE.MeshStandardMaterial({ color: opts.shirt, roughness: 0.85 }));
+    const pantsMat = track(new THREE.MeshStandardMaterial({ color: opts.pants, roughness: 0.9 }));
+    const hairMat = track(new THREE.MeshStandardMaterial({ color: opts.hair ?? 0x231d19, roughness: 0.92 }));
+
+    addContactShadow(g, 0, 0, 0.52, 0.52);
+
+    const torsoY = opts.seated ? 0.86 : 1.06;
+    const legH = opts.seated ? 0.36 : 0.62;
+    const leftLeg = new THREE.Group();
+    leftLeg.position.set(-0.1, opts.seated ? 0.56 : 0.62, 0);
+    addBox(leftLeg, 0.14, legH, 0.15, pantsMat, 0, opts.seated ? -0.18 : -0.31, opts.seated ? 0.14 : 0, true);
+    if (opts.seated) leftLeg.rotation.x = -Math.PI / 2.2;
+    g.add(leftLeg);
+
+    const rightLeg = new THREE.Group();
+    rightLeg.position.set(0.1, opts.seated ? 0.56 : 0.62, 0);
+    addBox(rightLeg, 0.14, legH, 0.15, pantsMat, 0, opts.seated ? -0.18 : -0.31, opts.seated ? 0.14 : 0, true);
+    if (opts.seated) rightLeg.rotation.x = -Math.PI / 2.2;
+    g.add(rightLeg);
+
+    addBox(g, 0.38, 0.52, 0.22, shirtMat, 0, torsoY, 0, true);
+    if (opts.collar !== undefined) {
+      const collarMat = track(new THREE.MeshStandardMaterial({ color: opts.collar, roughness: 0.8 }));
+      addBox(g, 0.24, 0.08, 0.24, collarMat, 0, torsoY + 0.24, 0.01);
+    }
+    if (opts.apron !== undefined) {
+      const apronMat = track(new THREE.MeshStandardMaterial({ color: opts.apron, roughness: 0.88 }));
+      addBox(g, 0.32, 0.42, 0.04, apronMat, 0, torsoY - 0.06, 0.125);
+    }
+    if (opts.bag !== undefined) {
+      const bagMat = track(new THREE.MeshStandardMaterial({ color: opts.bag, roughness: 0.82 }));
+      addBox(g, 0.28, 0.34, 0.12, bagMat, 0, torsoY + 0.02, -0.17, true);
+    }
+
+    const leftArm = new THREE.Group();
+    leftArm.position.set(-0.25, torsoY + 0.16, 0);
+    addBox(leftArm, 0.11, 0.42, 0.11, shirtMat, 0, -0.16, 0);
+    g.add(leftArm);
+
+    const rightArm = new THREE.Group();
+    rightArm.position.set(0.25, torsoY + 0.16, 0);
+    addBox(rightArm, 0.11, 0.42, 0.11, shirtMat, 0, -0.16, 0);
+    g.add(rightArm);
+
+    const head = addBox(g, 0.26, 0.27, 0.26, skinMat, 0, torsoY + 0.44, 0, true);
+    addBox(g, 0.27, 0.1, 0.27, hairMat, 0, torsoY + 0.55, -0.01);
+
+    if (opts.hat !== undefined) {
+      const hatMat = track(new THREE.MeshStandardMaterial({ color: opts.hat, roughness: 0.7 }));
+      addBox(g, 0.29, 0.12, 0.3, hatMat, 0, torsoY + 0.58, 0.01);
+      addBox(g, 0.3, 0.03, 0.34, hatMat, 0, torsoY + 0.54, 0.04);
+    }
+    return { root: g, leftLeg, rightLeg, leftArm, rightArm, head };
+  };
+
   // ==================== GROUND & NATURAL HORIZON ====================
   addBox(root, 140, 0.3, 140, grassMat, 0, -0.22, 4, false, true);
   // Courtyard paving slab (front plaza + side sightline walkways)
@@ -302,7 +387,9 @@ export function buildOutsideFoodCourt(
   [
     [-22, 2.8, -34, 18, 6.8, 12],
     [8, 4.0, -38, 22, 8.4, 14],
-    [30, 2.6, -28, 16, 6.0, 11],
+    [32, 2.8, -35, 17, 6.4, 11],
+    [-52, 3.0, -36, 20, 6.8, 12],
+    [54, 3.0, -37, 20, 6.8, 12],
     [-26, 3.2, 40, 22, 7.6, 13],
     [4, 4.4, 44, 24, 9.0, 14],
     [28, 3.0, 38, 19, 6.6, 12],
@@ -323,8 +410,8 @@ export function buildOutsideFoodCourt(
     [-2, 26, 4.6, 2.5, 3.5, 0],
     [9, 27, 5.4, 3.0, 3.8, 1],
     [18, 24, 4.4, 2.5, 3.2, 0],
-    [-16, -21, 4.8, 2.6, 3.5, 1],
-    [15, -22, 5.2, 2.8, 3.6, 0],
+    [-16, -29.5, 4.8, 2.6, 3.5, 1],
+    [15, -30.5, 5.2, 2.8, 3.6, 0],
   ].forEach(([hx, hz, hw, hh, hd, rType]) => {
     addBox(root, hw, hh, hd, houseWallMat, hx, hh / 2 - 0.08, hz);
     const roof = new THREE.Mesh(
@@ -336,12 +423,16 @@ export function buildOutsideFoodCourt(
     root.add(roof);
   });
 
-  // Low classic fence along courtyard back edge (-8.5)
-  for (let fx = -9; fx <= 9; fx += 2) {
+  // Low classic fence along courtyard front edge (-8.5), with open gap for motor parking driveway (x = 6.5..9.1)
+  for (let fx = -9; fx <= 5.5; fx += 2) {
     addBox(root, 0.12, 0.85, 0.12, wallGreenMat, fx, 0.48, -8.5);
   }
-  addBox(root, 18.2, 0.08, 0.08, wallGreenMat, 0, 0.82, -8.5);
-  addBox(root, 18.2, 0.06, 0.06, wallGreenMat, 0, 0.44, -8.5);
+  addBox(root, 0.12, 0.85, 0.12, wallGreenMat, 6.45, 0.48, -8.5);
+  addBox(root, 0.12, 0.85, 0.12, wallGreenMat, 9.15, 0.48, -8.5);
+  addBox(root, 15.5, 0.08, 0.08, wallGreenMat, -1.3, 0.82, -8.5);
+  addBox(root, 15.5, 0.06, 0.06, wallGreenMat, -1.3, 0.44, -8.5);
+  addBox(root, 1.15, 0.08, 0.08, wallGreenMat, 9.72, 0.82, -8.5);
+  addBox(root, 1.15, 0.06, 0.06, wallGreenMat, 9.72, 0.44, -8.5);
 
   // ==================== STATION BUILDING, SIDE SIGHTLINE GAPS & REAR TRACKS ====================
   const facade = new THREE.Group();
@@ -856,6 +947,197 @@ export function buildOutsideFoodCourt(
   warungGroup.add(warungProxy);
   tag(warungProxy, 'stall_makan');
 
+  // ==================== GEROBAK MIE AYAM & BAKSO (PAK MIN) ====================
+  const baksoGroup = new THREE.Group();
+  baksoGroup.position.set(-5.6, 0, 0.1);
+  baksoGroup.rotation.y = 0.28;
+  root.add(baksoGroup);
+
+  const cartWoodMat = track(new THREE.MeshStandardMaterial({ color: 0x5a3821, roughness: 0.72 }));
+  const cartBlueMat = track(new THREE.MeshStandardMaterial({ color: 0x1d4d6e, roughness: 0.6 }));
+  const cartTopMat = track(new THREE.MeshStandardMaterial({ color: 0xd9b372, roughness: 0.55 }));
+  const noodleMat = track(new THREE.MeshStandardMaterial({ color: 0xf5d061, roughness: 0.6 }));
+  const sawiMat = track(new THREE.MeshStandardMaterial({ color: 0x3d8c40, roughness: 0.75 }));
+  const meatballMat = track(new THREE.MeshStandardMaterial({ color: 0x7c6152, roughness: 0.8 }));
+  const kerupukCanMat = track(new THREE.MeshStandardMaterial({ color: 0x247494, roughness: 0.45, metalness: 0.35 }));
+  const roosterBowlMat = track(new THREE.MeshStandardMaterial({ color: 0xfbfbf8, roughness: 0.35 }));
+  const roosterRedMat = track(new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.6 }));
+
+  // Main wooden cart counter body
+  addBox(baksoGroup, 2.15, 0.94, 0.95, cartWoodMat, 0, 0.68, 0, true, true);
+  // Bottom blue decorative skirting with recessed panels
+  addBox(baksoGroup, 2.2, 0.32, 0.99, cartBlueMat, 0, 0.36, 0, true);
+  // Warm varnished counter top
+  addBox(baksoGroup, 2.24, 0.08, 1.04, cartTopMat, 0, 1.18, 0, true, true);
+
+  // Big spoke cart wheels
+  [-0.56, 0.56].forEach((wx) => {
+    const wheel = new THREE.Mesh(track(new THREE.CylinderGeometry(0.38, 0.38, 0.075, 14)), darkWoodMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(wx, 0.48, 0.54);
+    wheel.castShadow = true;
+    baksoGroup.add(wheel);
+    addContactShadow(baksoGroup, wx, 0.54, 0.62, 0.34);
+    const hub = new THREE.Mesh(track(new THREE.CylinderGeometry(0.09, 0.09, 0.09, 8)), steelMat);
+    hub.rotation.z = Math.PI / 2;
+    hub.position.set(wx, 0.48, 0.54);
+    baksoGroup.add(hub);
+  });
+  // Front stabilizing stand legs
+  addBox(baksoGroup, 0.08, 0.24, 0.08, steelMat, -0.84, 0.12, -0.38);
+  addContactShadow(baksoGroup, -0.84, -0.38, 0.34, 0.34);
+  addBox(baksoGroup, 0.08, 0.24, 0.08, steelMat, 0.84, 0.12, -0.38);
+  addContactShadow(baksoGroup, 0.84, -0.38, 0.34, 0.34);
+  addContactShadow(baksoGroup, 0, 0, 2.35, 1.35, 0.008);
+
+  // Glass showcase cabinet (left counter)
+  addBox(baksoGroup, 1.12, 0.56, 0.68, glassMat, -0.38, 1.5, 0);
+  addBox(baksoGroup, 1.14, 0.02, 0.70, cartWoodMat, -0.38, 1.78, 0);
+  // Inside showcase: stack of rooster bowls
+  for (let b = 0; b < 3; b += 1) {
+    const bowl = new THREE.Mesh(track(new THREE.CylinderGeometry(0.065, 0.045, 0.04, 10)), roosterBowlMat);
+    bowl.position.set(-0.65, 1.25 + b * 0.038, 0.12);
+    baksoGroup.add(bowl);
+    const rim = new THREE.Mesh(track(new THREE.TorusGeometry(0.066, 0.004, 6, 12)), roosterRedMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(-0.65, 1.27 + b * 0.038, 0.12);
+    baksoGroup.add(rim);
+  }
+  // Noodles bundle & sawi inside showcase
+  const noodleBlock = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.06, 0.18)), noodleMat);
+  noodleBlock.position.set(-0.35, 1.26, 0.14);
+  baksoGroup.add(noodleBlock);
+  const sawiBlock = new THREE.Mesh(track(new THREE.BoxGeometry(0.20, 0.05, 0.16)), sawiMat);
+  sawiBlock.position.set(-0.35, 1.32, 0.14);
+  baksoGroup.add(sawiBlock);
+  // Meatballs tray
+  [-0.04, 0.04].forEach((mx) => {
+    [-0.04, 0.04].forEach((mz) => {
+      const mb = new THREE.Mesh(track(new THREE.SphereGeometry(0.022, 6, 6)), meatballMat);
+      mb.position.set(-0.08 + mx, 1.25, 0.14 + mz);
+      baksoGroup.add(mb);
+    });
+  });
+
+  // Stainless steel broth boiler pot / dandang bakso with divider (right counter)
+  const dandang = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.22, 0.36, 16)), steelMat);
+  dandang.position.set(0.42, 1.34, 0.06);
+  dandang.castShadow = true;
+  baksoGroup.add(dandang);
+  // Tilted dandang lid
+  const dandangLid = new THREE.Mesh(track(new THREE.CylinderGeometry(0.245, 0.245, 0.02, 16)), steelMat);
+  dandangLid.position.set(0.45, 1.52, 0.06);
+  dandangLid.rotation.z = -0.18;
+  baksoGroup.add(dandangLid);
+
+  // Steaming broth vapor puffs
+  const baksoSteamMat = track(
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.38 }),
+  );
+  for (let i = 0; i < 4; i += 1) {
+    const puff = new THREE.Mesh(track(new THREE.DodecahedronGeometry(0.045, 0)), baksoSteamMat);
+    puff.position.set(0.42, 1.58 + i * 0.15, 0.06);
+    baksoGroup.add(puff);
+    baksoSteamPuffs.push(puff);
+  }
+
+  // Large vintage blue kerupuk tin canister (kaleng blek) on counter
+  addBox(baksoGroup, 0.28, 0.36, 0.28, kerupukCanMat, 0.82, 1.38, -0.22, true);
+  // Circular glass window on kaleng
+  const kerupukWindow = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.09, 0.09, 0.01, 12)),
+    track(new THREE.MeshStandardMaterial({ color: 0xf5edd5, roughness: 0.2, metalness: 0.1 })),
+  );
+  kerupukWindow.rotation.x = Math.PI / 2;
+  kerupukWindow.position.set(0.82, 1.38, -0.075);
+  baksoGroup.add(kerupukWindow);
+  // Gold lid
+  addBox(baksoGroup, 0.29, 0.03, 0.29, brassMat, 0.82, 1.57, -0.22);
+
+  // 4 steel canopy corner poles
+  [[-1.02, -0.42], [1.02, -0.42], [-1.02, 0.42], [1.02, 0.42]].forEach(([px, pz]) => {
+    addBox(baksoGroup, 0.06, 1.25, 0.06, steelMat, px, 1.78, pz);
+  });
+  // Canopy roof
+  const baksoRoof = addBox(
+    baksoGroup,
+    2.42,
+    0.08,
+    1.24,
+    track(new THREE.MeshStandardMaterial({ color: 0x1f4664, roughness: 0.6 })),
+    0,
+    2.44,
+    0,
+    true,
+    true,
+  );
+  baksoRoof.rotation.x = 0.04;
+
+  // Spanduk Banner "MIE AYAM & BAKSO"
+  const baksoBannerTex = track(
+    createBannerTexture('MIE AYAM & BAKSO', 'Pak Min · Kuah Kaldu Asli', '#143852', '#f6cb68', maxAnisotropy),
+  );
+  const baksoBanner = new THREE.Mesh(
+    track(new THREE.PlaneGeometry(1.88, 0.52)),
+    track(new THREE.MeshStandardMaterial({ map: baksoBannerTex, roughness: 0.5 })),
+  );
+  baksoBanner.position.set(0, 2.14, 0.48);
+  baksoGroup.add(baksoBanner);
+
+  // Price board on side
+  const baksoMenuTex = track(
+    createPriceBoardTexture(
+      'MENU PAK MIN',
+      ['Mie Ayam: 15rb', 'Bakso Kuah: 16rb', 'Komplit: 22rb'],
+      '#102c40',
+      '#f6cb68',
+      maxAnisotropy,
+    ),
+  );
+  const baksoMenuBoard = new THREE.Mesh(
+    track(new THREE.PlaneGeometry(0.55, 0.68)),
+    track(new THREE.MeshStandardMaterial({ map: baksoMenuTex, roughness: 0.5 })),
+  );
+  baksoMenuBoard.position.set(1.06, 1.62, 0);
+  baksoMenuBoard.rotation.y = Math.PI / 2;
+  baksoGroup.add(baksoMenuBoard);
+
+  // Warm hanging lantern bulb
+  const baksoBulb = new THREE.Mesh(
+    track(new THREE.SphereGeometry(0.05, 8, 8)),
+    track(new THREE.MeshBasicMaterial({ color: 0xffe0a3 })),
+  );
+  baksoBulb.position.set(0, 2.32, 0.1);
+  baksoGroup.add(baksoBulb);
+  const baksoLight = new THREE.PointLight(0xffcd78, 0.05, 8, 1.4);
+  baksoLight.position.set(0, 2.18, 0.2);
+  baksoGroup.add(baksoLight);
+  stallLights.push(baksoLight);
+
+  // NPC Vendor Pak Min behind cart
+  const baksoVendor = createNpc({
+    shirt: 0x2f648a,
+    pants: 0x24282c,
+    skin: 0xd7a57c,
+    hair: 0x1c1713,
+    hat: 0x181e22,
+    apron: 0xf6f4ec,
+    collar: 0x1b4463,
+  });
+  baksoVendor.root.position.set(-0.08, 0, -0.68);
+  baksoVendor.root.rotation.y = 0.05;
+  baksoGroup.add(baksoVendor.root);
+  vendorBobs.push({ obj: baksoVendor.root, baseY: 0, phase: 1.8 });
+
+  // Clickable hitbox proxy
+  const baksoProxy = new THREE.Mesh(
+    track(new THREE.BoxGeometry(2.5, 2.6, 2.0)),
+    track(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  baksoProxy.position.set(0, 1.3, 0);
+  baksoGroup.add(baksoProxy);
+  tag(baksoProxy, 'stall_bakso');
+
   // ==================== BENCHES, TREES & STREETLAMPS ====================
   const benchPositions: Array<[number, number, number]> = [
     [-6.6, 2.4, 0.45],
@@ -995,16 +1277,13 @@ export function buildOutsideFoodCourt(
     track(new THREE.MeshStandardMaterial({ color: 0x4c824f, roughness: 0.84 })),
   ];
   const treeCoords: Array<[number, number, number, boolean]> = [
-    [-7.6, -6.2, 1.15, true],
-    [7.8, -6.0, 1.25, true],
-    [-8.6, 1.5, 0.95, true],
-    [8.8, 1.2, 1.05, true],
-    [0.0, -7.2, 1.3, true],
-    // Distant horizon treeline (front -Z & rear +Z behind railway tracks)
-    [-16, -13.5, 1.45, false],
-    [-8, -15.5, 1.65, false],
-    [2, -14.8, 1.5, false],
-    [13, -15.0, 1.7, false],
+    // Foreground shade trees planted cleanly on perimeter grass outside paving curbs (|x| > 10.3)
+    [-11.6, -5.6, 1.15, true],
+    [11.6, -5.6, 1.22, true],
+    [-11.9, -2.0, 1.08, false],
+    [-11.7, 1.6, 1.05, true],
+    [11.8, 1.8, 1.12, true],
+    // Rear horizon treeline behind railway tracks (front roadside trees live in outsideRoadBuilder)
     [-22, 20.5, 1.6, false],
     [-13.5, 19.6, 1.35, false],
     [-4.5, 21.2, 1.7, false],
@@ -1113,75 +1392,6 @@ export function buildOutsideFoodCourt(
   parkingGroup.add(parkSign);
 
   // ==================== NPC PENJUAL, PEMBELI & PEJALAN KAKI ====================
-  const createNpc = (opts: {
-    shirt: number;
-    pants: number;
-    skin?: number;
-    hair?: number;
-    hat?: number;
-    apron?: number;
-    collar?: number;
-    bag?: number;
-    seated?: boolean;
-  }) => {
-    const g = new THREE.Group();
-    const skinMat = track(new THREE.MeshStandardMaterial({ color: opts.skin ?? 0xd7a880, roughness: 0.8 }));
-    const shirtMat = track(new THREE.MeshStandardMaterial({ color: opts.shirt, roughness: 0.85 }));
-    const pantsMat = track(new THREE.MeshStandardMaterial({ color: opts.pants, roughness: 0.9 }));
-    const hairMat = track(new THREE.MeshStandardMaterial({ color: opts.hair ?? 0x231d19, roughness: 0.92 }));
-
-    addContactShadow(g, 0, 0, 0.52, 0.52);
-
-    const torsoY = opts.seated ? 0.86 : 1.06;
-    const legH = opts.seated ? 0.36 : 0.62;
-    const leftLeg = new THREE.Group();
-    leftLeg.position.set(-0.1, opts.seated ? 0.56 : 0.62, 0);
-    addBox(leftLeg, 0.14, legH, 0.15, pantsMat, 0, opts.seated ? -0.18 : -0.31, opts.seated ? 0.14 : 0, true);
-    if (opts.seated) leftLeg.rotation.x = -Math.PI / 2.2;
-    g.add(leftLeg);
-
-    const rightLeg = new THREE.Group();
-    rightLeg.position.set(0.1, opts.seated ? 0.56 : 0.62, 0);
-    addBox(rightLeg, 0.14, legH, 0.15, pantsMat, 0, opts.seated ? -0.18 : -0.31, opts.seated ? 0.14 : 0, true);
-    if (opts.seated) rightLeg.rotation.x = -Math.PI / 2.2;
-    g.add(rightLeg);
-
-    addBox(g, 0.38, 0.52, 0.22, shirtMat, 0, torsoY, 0, true);
-    if (opts.collar !== undefined) {
-      const collarMat = track(new THREE.MeshStandardMaterial({ color: opts.collar, roughness: 0.8 }));
-      addBox(g, 0.24, 0.08, 0.24, collarMat, 0, torsoY + 0.24, 0.01);
-    }
-    if (opts.apron !== undefined) {
-      const apronMat = track(new THREE.MeshStandardMaterial({ color: opts.apron, roughness: 0.88 }));
-      addBox(g, 0.32, 0.42, 0.04, apronMat, 0, torsoY - 0.06, 0.125);
-    }
-    if (opts.bag !== undefined) {
-      const bagMat = track(new THREE.MeshStandardMaterial({ color: opts.bag, roughness: 0.82 }));
-      // Shoulder backpack / sling bag
-      addBox(g, 0.28, 0.34, 0.12, bagMat, 0, torsoY + 0.02, -0.17, true);
-    }
-
-    const leftArm = new THREE.Group();
-    leftArm.position.set(-0.25, torsoY + 0.16, 0);
-    addBox(leftArm, 0.11, 0.42, 0.11, shirtMat, 0, -0.16, 0);
-    g.add(leftArm);
-
-    const rightArm = new THREE.Group();
-    rightArm.position.set(0.25, torsoY + 0.16, 0);
-    addBox(rightArm, 0.11, 0.42, 0.11, shirtMat, 0, -0.16, 0);
-    g.add(rightArm);
-
-    const head = addBox(g, 0.26, 0.27, 0.26, skinMat, 0, torsoY + 0.44, 0, true);
-    addBox(g, 0.27, 0.1, 0.27, hairMat, 0, torsoY + 0.55, -0.01);
-    if (opts.hat !== undefined) {
-      const hatMat = track(new THREE.MeshStandardMaterial({ color: opts.hat, roughness: 0.78 }));
-      addBox(g, 0.29, 0.08, 0.29, hatMat, 0, torsoY + 0.59, 0.02);
-      addBox(g, 0.28, 0.03, 0.16, hatMat, 0, torsoY + 0.55, 0.18);
-    }
-    void head;
-    return { root: g, leftLeg, rightLeg, leftArm, rightArm };
-  };
-
   // Vendor 1: Penjual Cilok behind Gerobak Jajan
   const cilokVendor = createNpc({ shirt: 0xdca144, pants: 0x323b42, apron: 0x6b3f22, hat: 0x8c2d23, collar: 0xf4efe4 });
   cilokVendor.root.position.set(0, 0, -0.82);
@@ -1330,6 +1540,55 @@ export function buildOutsideFoodCourt(
     );
     cup.position.set(0.16, 0.78, -0.04);
     grp.add(cup);
+
+    if (idx === 0) {
+      // Hot steaming rooster bowl on table when eating
+      const bowlGroup = new THREE.Group();
+      bowlGroup.position.set(0, 0.74, 0);
+      bowlGroup.visible = false;
+      grp.add(bowlGroup);
+      tableFoodBowlGroup = bowlGroup;
+
+      const rBowl = new THREE.Mesh(track(new THREE.CylinderGeometry(0.095, 0.065, 0.065, 14)), roosterBowlMat);
+      rBowl.castShadow = true;
+      bowlGroup.add(rBowl);
+      const rRim = new THREE.Mesh(track(new THREE.TorusGeometry(0.096, 0.005, 6, 14)), roosterRedMat);
+      rRim.rotation.x = Math.PI / 2;
+      rRim.position.y = 0.032;
+      bowlGroup.add(rRim);
+
+      const broth = new THREE.Mesh(track(new THREE.CylinderGeometry(0.09, 0.09, 0.01, 12)), noodleMat);
+      broth.position.y = 0.024;
+      bowlGroup.add(broth);
+
+      [-0.025, 0.025].forEach((bx) => {
+        const bBall = new THREE.Mesh(track(new THREE.SphereGeometry(0.018, 6, 6)), meatballMat);
+        bBall.position.set(bx, 0.038, 0);
+        bowlGroup.add(bBall);
+      });
+
+      const chopA = new THREE.Mesh(track(new THREE.CylinderGeometry(0.002, 0.002, 0.16, 6)), darkWoodMat);
+      chopA.rotation.x = Math.PI / 2 + 0.12;
+      chopA.rotation.z = -0.18;
+      chopA.position.set(0.05, 0.042, 0);
+      bowlGroup.add(chopA);
+      const chopB = new THREE.Mesh(track(new THREE.CylinderGeometry(0.002, 0.002, 0.16, 6)), darkWoodMat);
+      chopB.rotation.x = Math.PI / 2 + 0.12;
+      chopB.rotation.z = -0.12;
+      chopB.position.set(0.06, 0.042, 0);
+      bowlGroup.add(chopB);
+
+      const foodSteamMat = track(
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }),
+      );
+      for (let s = 0; s < 3; s += 1) {
+        const puff = new THREE.Mesh(track(new THREE.DodecahedronGeometry(0.022, 0)), foodSteamMat);
+        puff.position.set(0, 0.06 + s * 0.04, 0);
+        bowlGroup.add(puff);
+        tableFoodSteamPuffs.push(puff);
+      }
+    }
+
     buildPlasticChair(grp, -0.62, 0.04, Math.PI / 2 - 0.15, set.chairA);
     buildPlasticChair(grp, 0.62, -0.04, -Math.PI / 2 + 0.15, set.chairB);
   });
@@ -1509,7 +1768,11 @@ export function buildOutsideFoodCourt(
     stallLights.push(pl);
   });
 
+  // ==================== JALAN RAYA PINGGIR STASIUN & LALU LINTAS ====================
+  const roadside = buildOutsideRoad(root, maxAnisotropy, contactShadowGeo, contactShadowMat);
+
   // Walk bounds in WORLD coordinates (offset by ORIGIN_Z)
+  // minZ keeps player safely inside the courtyard curb so they never step into the road
   const walkBounds: WalkBounds = {
     minX: -8.3,
     maxX: 8.3,
@@ -1521,6 +1784,8 @@ export function buildOutsideFoodCourt(
       { minX: -5.4, maxX: -2.4, minZ: ORIGIN_Z - 3.6, maxZ: ORIGIN_Z - 1.5 },
       // Warung Makan + side menu board footprint
       { minX: 1.8, maxX: 6.1, minZ: ORIGIN_Z - 3.9, maxZ: ORIGIN_Z - 1.2 },
+      // Gerobak Mie Ayam & Bakso Pak Min footprint
+      { minX: -6.9, maxX: -4.3, minZ: ORIGIN_Z - 0.9, maxZ: ORIGIN_Z + 1.1 },
       // Motor Parking Area footprint
       { minX: 6.75, maxX: 9.0, minZ: ORIGIN_Z - 4.3, maxZ: ORIGIN_Z + 0.7 },
       // Condiment folding table beside Warung
@@ -1547,6 +1812,7 @@ export function buildOutsideFoodCourt(
     outTrainWindowMat.emissiveIntensity = isNight ? 1.35 : isDusk ? 0.68 : 0.08;
     cloudMat.color.setHex(isNight ? 0x4b5c72 : isDusk ? 0xf0cfb3 : 0xffffff);
     cloudMat.emissiveIntensity = isNight ? 0.06 : isDusk ? 0.18 : 0.28;
+    roadside.setLightingMood(mood);
   };
 
   return {
@@ -1561,7 +1827,21 @@ export function buildOutsideFoodCourt(
       applyLightingMood(isNight ? 'night' : 'day');
     },
     setLightingMood: applyLightingMood,
-    update(dt: number, elapsed: number, onTrainPass?: () => void) {
+    setLowQuality(isLow: boolean) {
+      roadside.setLowQuality(isLow);
+    },
+    setOutdoorTableFood(foodId: string | null) {
+      if (tableFoodBowlGroup) {
+        tableFoodBowlGroup.visible = Boolean(foodId);
+      }
+    },
+    update(
+      dt: number,
+      elapsed: number,
+      onTrainPass?: () => void,
+      onBaksoTing?: () => void,
+      onRoadVehiclePass?: (kind: RoadVehicleKind) => void,
+    ) {
       // Cilok steamer rising steam
       for (let i = 0; i < steamPuffs.length; i += 1) {
         const puff = steamPuffs[i];
@@ -1569,6 +1849,33 @@ export function buildOutsideFoodCourt(
         puff.position.y = 1.56 + cycle * 0.68;
         puff.position.x = -0.48 + Math.sin(elapsed * 1.6 + i) * 0.05;
         puff.scale.setScalar(0.65 + cycle * 0.95);
+      }
+
+      // Gerobak bakso rising steam puffs
+      for (let i = 0; i < baksoSteamPuffs.length; i += 1) {
+        const puff = baksoSteamPuffs[i];
+        const cycle = (elapsed * 0.48 + i * 0.25) % 1;
+        puff.position.y = 1.54 + cycle * 0.52;
+        puff.position.x = 0.42 + Math.sin(elapsed * 1.8 + i) * 0.04;
+        puff.scale.setScalar(0.7 + cycle * 0.9);
+      }
+
+      // Outdoor table steaming bowl puffs
+      if (tableFoodBowlGroup?.visible) {
+        for (let i = 0; i < tableFoodSteamPuffs.length; i += 1) {
+          const puff = tableFoodSteamPuffs[i];
+          const cycle = (elapsed * 0.65 + i * 0.33) % 1;
+          puff.position.y = 0.05 + cycle * 0.12;
+          puff.position.x = Math.sin(elapsed * 2.2 + i) * 0.015;
+          puff.scale.setScalar(0.6 + cycle * 0.8);
+        }
+      }
+
+      // Periodic bakso bowl ting-ting-ting audio trigger
+      baksoTingTimer -= dt;
+      if (baksoTingTimer <= 0) {
+        baksoTingTimer = 18 + Math.random() * 16;
+        onBaksoTing?.();
       }
 
       // Gentle tree canopy sway
@@ -1637,6 +1944,9 @@ export function buildOutsideFoodCourt(
         p.leftArm.rotation.x = -stride * 0.65;
         p.rightArm.rotation.x = stride * 0.65;
       }
+
+      // Roadside 2-way traffic & canopy sway
+      roadside.update(dt, elapsed, onRoadVehiclePass);
     },
     updateStationName(name: string, code: string) {
       drawStationSignCanvas(
@@ -1647,6 +1957,7 @@ export function buildOutsideFoodCourt(
       stationSignTex.needsUpdate = true;
     },
     dispose() {
+      roadside.dispose();
       pbrMats.forEach((m) => unregisterPbrMaterial(m));
       disposables.forEach((d) => d.dispose());
     },
