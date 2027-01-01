@@ -8,11 +8,13 @@ import type {
 
 export interface DeskTrinketRefs {
   group: THREE.Group;
+  slotClickables: THREE.Object3D[];
   setEquippedTrinket: (
     trinketId: DeskTrinketId | null,
     state?: DeskTrinketState,
     albumPhotos?: PhotoSnapshot[],
   ) => void;
+  setArrangeHighlight: (visible: boolean, selected: boolean) => void;
   triggerInteraction: (trinketId?: DeskTrinketId | null) => void;
   getEquippedId: () => DeskTrinketId | null;
   updateAnimations: (dt: number, elapsed: number) => void;
@@ -93,6 +95,7 @@ function drawPolaroidCanvas(
 
 export function buildDeskTrinkets(
   tagClickable: (obj: THREE.Object3D, target: InteractiveTarget) => void,
+  options?: { slotId?: string },
 ): DeskTrinketRefs {
   const disposables: Array<{ dispose: () => void }> = [];
   const track = <T extends { dispose: () => void }>(item: T): T => {
@@ -101,7 +104,10 @@ export function buildDeskTrinkets(
   };
 
   const group = new THREE.Group();
+  const slotId = options?.slotId;
   let currentTrinketId: DeskTrinketId | null = null;
+  let arrangeVisible = false;
+  let arrangeSelected = false;
   let currentState: DeskTrinketState = {
     diffuserActive: false,
     neonActive: false,
@@ -112,21 +118,69 @@ export function buildDeskTrinkets(
   let currentPhotos: PhotoSnapshot[] = [];
   let interactionTimer = 0;
 
-  // 1. Coaster Base Plate (Woven coaster mat)
+  // 1. Coaster Base Plate (Woven coaster mat — hidden when slot is empty)
   const coasterMat = track(new THREE.MeshStandardMaterial({ color: 0xd9d0bf, roughness: 0.88 }));
   const coaster = new THREE.Mesh(track(new THREE.CylinderGeometry(0.088, 0.092, 0.006, 20)), coasterMat);
   coaster.position.y = 0.003;
   coaster.receiveShadow = true;
+  coaster.visible = !slotId;
   group.add(coaster);
 
-  // Hitbox Proxy
-  const hitboxProxy = new THREE.Mesh(
-    track(new THREE.BoxGeometry(0.24, 0.28, 0.24)),
-    track(new THREE.MeshBasicMaterial({ visible: false })),
+  // Arrange-mode slot indicator pad & emissive ring (only visible in Mode Tata Meja)
+  const slotPadMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xdff5e6,
+      emissive: 0x7fdca5,
+      emissiveIntensity: 0.55,
+      transparent: true,
+      opacity: 0.38,
+      roughness: 0.5,
+      depthWrite: false,
+    }),
   );
-  hitboxProxy.position.y = 0.12;
+  const slotPad = new THREE.Mesh(track(new THREE.CylinderGeometry(0.098, 0.1, 0.005, 22)), slotPadMat);
+  slotPad.position.y = 0.005;
+  slotPad.visible = false;
+  group.add(slotPad);
+
+  const slotRingMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xf7efd8,
+      emissive: 0x9ce5bf,
+      emissiveIntensity: 0.85,
+      transparent: true,
+      opacity: 0.85,
+      roughness: 0.4,
+      depthWrite: false,
+    }),
+  );
+  const slotRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.102, 0.007, 8, 28)), slotRingMat);
+  slotRing.rotation.x = Math.PI / 2;
+  slotRing.position.y = 0.008;
+  slotRing.visible = false;
+  group.add(slotRing);
+
+  // Hitbox Proxy (visible=false works cleanly with raycaster? Set transparent opacity 0 to guarantee hits)
+  const hitboxProxy = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.22, 0.26, 0.22)),
+    track(
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      }),
+    ),
+  );
+  hitboxProxy.position.y = 0.11;
+  if (slotId) {
+    hitboxProxy.userData.deskSlotId = slotId;
+    slotPad.userData.deskSlotId = slotId;
+    slotRing.userData.deskSlotId = slotId;
+  } else {
+    tagClickable(hitboxProxy, 'desk_trinket');
+  }
   group.add(hitboxProxy);
-  tagClickable(hitboxProxy, 'desk_trinket');
+  const slotClickables: THREE.Object3D[] = [hitboxProxy, slotPad, slotRing];
 
   // Subgroups map for all 11 trinkets
   const trinketMeshes = new Map<DeskTrinketId, THREE.Group>();
@@ -633,10 +687,12 @@ export function buildDeskTrinkets(
 
   return {
     group,
+    slotClickables,
     setEquippedTrinket(trinketId, state, albumPhotos) {
       currentTrinketId = trinketId;
       if (state) currentState = { ...currentState, ...state };
       if (albumPhotos) currentPhotos = albumPhotos;
+      coaster.visible = slotId ? Boolean(trinketId) : true;
 
       // Update visibility of each trinket
       trinketMeshes.forEach((mesh, id) => {
@@ -666,6 +722,19 @@ export function buildDeskTrinkets(
         candyMeshes.forEach((mesh, idx) => {
           mesh.visible = idx < count;
         });
+      }
+    },
+    setArrangeHighlight(visible, selected) {
+      arrangeVisible = visible;
+      arrangeSelected = selected;
+      slotPad.visible = visible;
+      slotRing.visible = visible;
+      if (visible) {
+        slotPadMat.color.setHex(selected ? 0xfff3c4 : 0xdff5e6);
+        slotPadMat.emissive.setHex(selected ? 0xe8b949 : 0x7fdca5);
+        slotPadMat.opacity = selected ? 0.56 : 0.3;
+        slotRingMat.color.setHex(selected ? 0xffe49c : 0xeff8ea);
+        slotRingMat.emissive.setHex(selected ? 0xffc84d : 0x87e0ab);
       }
     },
     triggerInteraction(trinketId) {
@@ -707,6 +776,13 @@ export function buildDeskTrinkets(
     updateAnimations(dt, elapsed) {
       if (interactionTimer > 0) {
         interactionTimer = Math.max(0, interactionTimer - dt);
+      }
+
+      if (arrangeVisible) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * (arrangeSelected ? 6.5 : 2.6));
+        slotPadMat.emissiveIntensity = arrangeSelected ? 0.9 + pulse * 0.55 : 0.38 + pulse * 0.22;
+        slotRingMat.emissiveIntensity = arrangeSelected ? 1.25 + pulse * 0.65 : 0.6 + pulse * 0.25;
+        slotRing.scale.setScalar(arrangeSelected ? 1.0 + pulse * 0.08 : 1.0);
       }
 
       if (!currentTrinketId) return;

@@ -27,6 +27,11 @@ import { createInitialSavingsAccount } from './savingsSystem';
 import { MAX_ALBUM_PHOTOS } from './collectionSystem';
 import { createEmptyRushHourRecord } from './rushHourMode';
 import { createEmptyYearlyAccumulator } from './legacySystem';
+import {
+  createEmptyDeskSlots,
+  normalizeDeskPresets,
+  normalizeDeskSlots,
+} from './deskLayoutSystem';
 
 const STORAGE_KEY = 'loket_stasiun_simulator_save_v1';
 
@@ -146,6 +151,8 @@ export function createNewSave(
     outdoorSittingFood: null,
     hasUsedFreeRename: false,
     personalRecords: createInitialPersonalRecords(750000),
+    deskSlots: createEmptyDeskSlots(),
+    deskPresets: [null, null],
   };
 }
 
@@ -607,6 +614,17 @@ export function loadSaveData(): SaveData | null {
             : 0,
         ),
       },
+      deskSlots: normalizeDeskSlots(
+        parsed.deskSlots,
+        typeof parsed.activeTrinketId === 'string'
+          ? (parsed.activeTrinketId as import('../types/game').DeskTrinketId)
+          : null,
+        Array.isArray(parsed.ownedTrinkets) ? parsed.ownedTrinkets : [],
+      ),
+      deskPresets: normalizeDeskPresets(
+        parsed.deskPresets,
+        Array.isArray(parsed.ownedTrinkets) ? parsed.ownedTrinkets : [],
+      ),
     };
   } catch {
     return null;

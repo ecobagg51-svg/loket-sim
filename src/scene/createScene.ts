@@ -30,6 +30,8 @@ import type {
   SpecialEventType,
   StationId,
   WeatherType,
+  DeskSlotId,
+  DeskSlotsMap,
   DeskTrinketId,
   DeskTrinketState,
 } from '../types/game';
@@ -103,6 +105,13 @@ export interface SceneController {
     state?: DeskTrinketState,
     albumPhotos?: PhotoSnapshot[],
   ) => void;
+  setDeskSlots: (
+    slots: DeskSlotsMap,
+    state?: DeskTrinketState,
+    albumPhotos?: PhotoSnapshot[],
+  ) => void;
+  setArrangeMode: (active: boolean, selectedSlotId: DeskSlotId | null) => void;
+  triggerSlotInteraction: (slotId: DeskSlotId) => void;
   triggerTrinketInteraction: (trinketId?: DeskTrinketId | null) => void;
   getEquippedTrinketId: () => DeskTrinketId | null;
   setOutdoorTableFood: (foodId: FoodItemId | null) => void;
@@ -187,6 +196,7 @@ export function createStationScene(
     onCashDrawerClosed?: () => void;
     onCameraPresetChanged?: () => void;
     onCameraInteract?: () => void;
+    onDeskSlotClick?: (slotId: DeskSlotId) => void;
   },
 ): SceneController {
   const isSoftwareGl = detectSoftwareGl();
@@ -317,6 +327,7 @@ export function createStationScene(
   let currentWeather: WeatherType = 'cerah';
   let currentSpecialEvent: SpecialEventType = 'none';
   let breakModeActive = false;
+  let arrangeModeActive = false;
   let footstepCooldown = 0;
 
   // Pre-warm shaders once on GPU devices
@@ -716,6 +727,35 @@ export function createStationScene(
     pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
     raycaster.setFromCamera(pointerNdc, camera);
+    if (!breakModeActive) {
+      const slotHits = raycaster.intersectObjects(booth.deskProps.slotClickables, false);
+      if (arrangeModeActive) {
+        if (slotHits.length > 0) {
+          const slotId = slotHits[0].object.userData.deskSlotId as DeskSlotId | undefined;
+          if (slotId) {
+            e.stopPropagation();
+            callbacks.onDeskSlotClick?.(slotId);
+            return;
+          }
+        }
+        return; // Ignore normal desk tool clicks while arranging
+      }
+      if (slotHits.length > 0) {
+        const slotId = slotHits[0].object.userData.deskSlotId as DeskSlotId | undefined;
+        if (slotId && booth.deskProps.getSlotItemId(slotId)) {
+          e.stopPropagation();
+          if (!lowQualityMode) {
+            tapRippleMesh.position.copy(slotHits[0].point).lerp(camera.position, 0.05);
+            tapRippleMesh.lookAt(camera.position);
+            tapRippleMesh.scale.setScalar(0.5);
+            tapRippleMesh.visible = true;
+            tapRippleTimer = 0.34;
+          }
+          callbacks.onDeskSlotClick?.(slotId);
+          return;
+        }
+      }
+    }
     const hits = raycaster.intersectObjects(getActiveClickables(), false);
     const target = pickPrioritizedHit(hits);
     if (target) {
@@ -1366,6 +1406,16 @@ export function createStationScene(
     },
     setEquippedTrinket(trinketId, state, albumPhotos) {
       booth.deskProps.setEquippedTrinket(trinketId, state, albumPhotos);
+    },
+    setDeskSlots(slots, state, albumPhotos) {
+      booth.deskProps.setDeskSlots(slots, state, albumPhotos);
+    },
+    setArrangeMode(active, selectedSlotId) {
+      arrangeModeActive = active;
+      booth.deskProps.setArrangeMode(active, selectedSlotId);
+    },
+    triggerSlotInteraction(slotId) {
+      booth.deskProps.triggerSlotInteraction(slotId);
     },
     triggerTrinketInteraction(trinketId) {
       booth.deskProps.triggerTrinketInteraction(trinketId);

@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LayoutGrid } from 'lucide-react';
 import { createStationScene, type SceneController } from './scene/createScene';
 import { soundEngine } from './audio/soundEngine';
 import { setHapticsEnabled, triggerHaptic } from './systems/hapticSystem';
@@ -39,6 +40,20 @@ import {
   STATIONS,
 } from './systems/ticketSystem';
 import { createDefaultTrinketState, DESK_TRINKETS } from './systems/deskTrinketSystem';
+import {
+  cloneDeskSlots,
+  createEmptyDeskSlots,
+  findFirstEmptySlot,
+  findSlotContainingItem,
+  getDeskSlotDef,
+  getFirstPlacedItemId,
+  normalizeDeskPresets,
+  normalizeDeskSlots,
+  placeItemInSlot,
+  removeItemFromAllSlots,
+  removeSlotItem,
+  rotateSlotItem,
+} from './systems/deskLayoutSystem';
 import {
   clearSaveData,
   createInitialPersonalRecords,
@@ -156,6 +171,8 @@ import type {
   CrosswordState,
   CustomizationState,
   DeskLampColorId,
+  DeskSlotId,
+  DeskSlotsMap,
   DeskTrinketId,
   DeskTrinketState,
   FanSpeed,
@@ -238,6 +255,7 @@ import { RushHourModal } from './ui/RushHourModal';
 import { YearlyWrappedModal } from './ui/YearlyWrappedModal';
 import { LegacyModal } from './ui/LegacyModal';
 import { DeskTooltip } from './ui/DeskTooltip';
+import { DeskArrangeBar } from './ui/DeskArrangeBar';
 import { CrosswordModal } from './ui/CrosswordModal';
 import { CalculatorModal } from './ui/CalculatorModal';
 import { BreakModeHud } from './ui/BreakModeHud';
@@ -312,6 +330,7 @@ export default function App() {
   const [screen, setScreen] = useState<GameScreen>('menu');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+  const [shopInitialTab, setShopInitialTab] = useState<'upgrade' | 'decor' | 'pajangan' | 'tabungan'>('upgrade');
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [idCardOpen, setIdCardOpen] = useState(false);
   const [logbookOpen, setLogbookOpen] = useState(false);
@@ -589,6 +608,18 @@ export default function App() {
   const [activeTrinketId, setActiveTrinketId] = useState<DeskTrinketId | null>(
     initialLoaded?.activeTrinketId ?? null,
   );
+  const [deskSlots, setDeskSlots] = useState<DeskSlotsMap>(() =>
+    normalizeDeskSlots(
+      initialLoaded?.deskSlots,
+      initialLoaded?.activeTrinketId ?? null,
+      initialLoaded?.ownedTrinkets ?? [],
+    ),
+  );
+  const [deskPresets, setDeskPresets] = useState<Array<DeskSlotsMap | null>>(() =>
+    normalizeDeskPresets(initialLoaded?.deskPresets, initialLoaded?.ownedTrinkets ?? []),
+  );
+  const [arrangeMode, setArrangeMode] = useState(false);
+  const [selectedSlotId, setSelectedSlotId] = useState<DeskSlotId>('right-1');
   const [trinketState, setTrinketState] = useState<DeskTrinketState>(
     initialLoaded?.trinketState ?? createDefaultTrinketState(),
   );
@@ -785,6 +816,8 @@ export default function App() {
     waitingForQueueCall,
     hasCompletedTutorial,
     tutorialStepIndex,
+    arrangeMode,
+    deskSlots,
   });
   stateRef.current = {
     screen,
@@ -829,6 +862,8 @@ export default function App() {
     waitingForQueueCall,
     hasCompletedTutorial,
     tutorialStepIndex,
+    arrangeMode,
+    deskSlots,
   };
 
   const roomTempC = useMemo(
@@ -900,6 +935,8 @@ export default function App() {
         staffName,
         ownedTrinkets,
         activeTrinketId,
+        deskSlots,
+        deskPresets,
         trinketState,
         ownedLockerCollectibles,
         equippedHelmetColor,
@@ -975,6 +1012,8 @@ export default function App() {
       staffName,
       ownedTrinkets,
       activeTrinketId,
+      deskSlots,
+      deskPresets,
       trinketState,
       ownedLockerCollectibles,
       equippedHelmetColor,
@@ -1823,6 +1862,8 @@ export default function App() {
       staffName,
       ownedTrinkets,
       activeTrinketId,
+      deskSlots,
+      deskPresets,
       trinketState,
       ownedLockerCollectibles,
       equippedHelmetColor,
@@ -1894,6 +1935,8 @@ export default function App() {
     totalTicketsSold,
     unlockedAchievements,
     unlockedMiniatures,
+    deskPresets,
+    deskSlots,
     wallLightOn,
     weeklyReviews,
     windowBlindClosed,
@@ -2038,26 +2081,29 @@ export default function App() {
           return;
         }
         if (target === 'desk_trinket') {
+          const slotItemId =
+            stateRef.current.deskSlots['right-1']?.itemId ?? activeTrinketId;
+          if (!slotItemId) return;
           soundEngine.unlock();
           if (
-            activeTrinketId === 'trinket_maneki' ||
-            activeTrinketId === 'trinket_signal' ||
-            activeTrinketId === 'trinket_sunflower'
+            slotItemId === 'trinket_maneki' ||
+            slotItemId === 'trinket_signal' ||
+            slotItemId === 'trinket_sunflower'
           ) {
             soundEngine.playTrinketFidget();
-          } else if (activeTrinketId === 'trinket_piggy') {
+          } else if (slotItemId === 'trinket_piggy') {
             soundEngine.playCoinKrincing();
-          } else if (activeTrinketId === 'trinket_candy') {
+          } else if (slotItemId === 'trinket_candy') {
             soundEngine.playCandyCrinkle();
-          } else if (activeTrinketId === 'trinket_fan') {
+          } else if (slotItemId === 'trinket_fan') {
             soundEngine.playWindBreeze();
           } else {
             soundEngine.playClick();
           }
-          sceneRef.current?.triggerTrinketInteraction(activeTrinketId);
-          const def = DESK_TRINKETS.find((t) => t.id === activeTrinketId);
+          sceneRef.current?.triggerSlotInteraction('right-1');
+          const def = DESK_TRINKETS.find((t) => t.id === slotItemId);
           if (def && def.moodBonus) {
-            const nextMood = clampMood(mood + def.moodBonus);
+            const nextMood = clampMood(stateRef.current.mood + def.moodBonus);
             setMood(nextMood);
             persistCurrentSave({ mood: nextMood });
             showFeedback(def.name, `${def.description} (+${def.moodBonus} mood)`);
@@ -2742,6 +2788,42 @@ export default function App() {
         }
         presetRef.current(target);
       },
+      onDeskSlotClick: (slotId: DeskSlotId) => {
+        if (stateRef.current.screen !== 'playing' || stateRef.current.anyModalOpen) return;
+        soundEngine.unlock();
+        if (stateRef.current.arrangeMode) {
+          soundEngine.playWoodTap(1.15);
+          setSelectedSlotId(slotId);
+          return;
+        }
+        const itemId = stateRef.current.deskSlots[slotId]?.itemId;
+        if (!itemId) return;
+        if (
+          itemId === 'trinket_maneki' ||
+          itemId === 'trinket_signal' ||
+          itemId === 'trinket_sunflower'
+        ) {
+          soundEngine.playTrinketFidget();
+        } else if (itemId === 'trinket_piggy') {
+          soundEngine.playCoinKrincing();
+        } else if (itemId === 'trinket_candy') {
+          soundEngine.playCandyCrinkle();
+        } else if (itemId === 'trinket_fan') {
+          soundEngine.playWindBreeze();
+        } else {
+          soundEngine.playClick();
+        }
+        sceneRef.current?.triggerSlotInteraction(slotId);
+        const def = DESK_TRINKETS.find((t) => t.id === itemId);
+        if (def && def.moodBonus) {
+          const nextMood = clampMood(stateRef.current.mood + def.moodBonus);
+          setMood(nextMood);
+          persistCurrentSave({ mood: nextMood });
+          showFeedback(def.name, `${def.description} (+${def.moodBonus} mood)`);
+        } else if (def) {
+          showFeedback(def.name, def.description);
+        }
+      },
       onPassengerArrived: () => {
         if (stateRef.current.screen !== 'playing') return;
         setPassengerAtWindow(true);
@@ -2846,6 +2928,14 @@ export default function App() {
   useEffect(() => {
     sceneRef.current?.setGraphicsQuality(settings.graphicsQuality ?? 'normal');
   }, [settings.graphicsQuality]);
+
+  useEffect(() => {
+    sceneRef.current?.setDeskSlots(deskSlots, trinketState, photoAlbum);
+  }, [deskSlots, photoAlbum, trinketState]);
+
+  useEffect(() => {
+    sceneRef.current?.setArrangeMode(arrangeMode, arrangeMode ? selectedSlotId : null);
+  }, [arrangeMode, selectedSlotId]);
 
   useEffect(() => {
     sceneRef.current?.setStampInkLow(stampInkLevel <= 4);
@@ -3752,6 +3842,12 @@ export default function App() {
     setCareerRank('Magang');
     setMonthlyProgress(fresh.monthlyProgress);
     setOwnedItems([]);
+    setOwnedTrinkets([]);
+    setActiveTrinketId(null);
+    const freshSlots = createEmptyDeskSlots();
+    setDeskSlots(freshSlots);
+    setDeskPresets([null, null]);
+    setArrangeMode(false);
     setSavingsGoalId(fresh.savingsGoalId);
     setActiveStationId('pinggiran');
     setMood(88);
@@ -3782,6 +3878,8 @@ export default function App() {
     setNewGameModalOpen(false);
     sceneRef.current?.setGraphicsQuality(config.graphicsQuality);
     sceneRef.current?.setDecorations([]);
+    sceneRef.current?.setDeskSlots(freshSlots, trinketState, []);
+    sceneRef.current?.setArrangeMode(false, null);
     sceneRef.current?.setStationVariant('pinggiran');
     sceneRef.current?.setWindowBlindClosed(false);
     triggerModeTransition('Memulai Karier Baru...', () => {
@@ -3867,6 +3965,9 @@ export default function App() {
     soundEngine.playComplete();
     const nextPersonal = personalBalance - trinket.price;
     const nextOwned = [...ownedTrinkets, trinketId];
+    const targetSlot = findFirstEmptySlot(deskSlots) ?? 'right-1';
+    const nextSlots = placeItemInSlot(deskSlots, targetSlot, trinketId);
+    const nextActive = getFirstPlacedItemId(nextSlots);
     const nextTxns = appendMBankingTxn(mbankingTxns, {
       title: `Pajangan: ${trinket.name}`,
       amount: trinket.price,
@@ -3876,31 +3977,136 @@ export default function App() {
     });
     setPersonalBalance(nextPersonal);
     setOwnedTrinkets(nextOwned);
-    setActiveTrinketId(trinketId);
+    setDeskSlots(nextSlots);
+    setActiveTrinketId(nextActive);
     setMBankingTxns(nextTxns);
-    sceneRef.current?.setEquippedTrinket(trinketId, trinketState, photoAlbum);
+    sceneRef.current?.setDeskSlots(nextSlots, trinketState, photoAlbum);
     persistCurrentSave({
       personalBalance: nextPersonal,
       ownedTrinkets: nextOwned,
-      activeTrinketId: trinketId,
+      activeTrinketId: nextActive,
+      deskSlots: nextSlots,
       mbankingTxns: nextTxns,
     });
-    showFeedback('Pajangan Terpasang!', `${trinket.name} sudah menghiasi tepi meja.`);
+    const slotLabel = getDeskSlotDef(targetSlot).label;
+    showFeedback('Pajangan Terpasang!', `${trinket.name} dipasang di ${slotLabel}.`);
   };
 
   const handleEquipTrinket = (trinketId: DeskTrinketId | null) => {
     if (trinketId && !ownedTrinkets.includes(trinketId)) return;
     soundEngine.unlock();
-    soundEngine.playClick();
-    setActiveTrinketId(trinketId);
-    sceneRef.current?.setEquippedTrinket(trinketId, trinketState, photoAlbum);
-    persistCurrentSave({ activeTrinketId: trinketId });
+    soundEngine.playWoodTap(trinketId ? 1.05 : 0.85);
+    let nextSlots: DeskSlotsMap;
+    let feedbackDetail = 'Pajangan disimpan dari meja.';
     if (trinketId) {
+      const existingSlot = findSlotContainingItem(deskSlots, trinketId);
+      const targetSlot = existingSlot ?? findFirstEmptySlot(deskSlots) ?? 'right-1';
+      nextSlots = placeItemInSlot(deskSlots, targetSlot, trinketId);
       const def = DESK_TRINKETS.find((t) => t.id === trinketId);
-      showFeedback('Pajangan Diganti', `${def?.name ?? 'Pajangan'} sekarang di tepi meja.`);
+      feedbackDetail = `${def?.name ?? 'Pajangan'} sekarang di ${getDeskSlotDef(targetSlot).label}.`;
     } else {
-      showFeedback('Pajangan Dilepas', 'Tepi meja kembali rapi.');
+      nextSlots = removeSlotItem(deskSlots, 'right-1');
     }
+    const nextActive = getFirstPlacedItemId(nextSlots);
+    setDeskSlots(nextSlots);
+    setActiveTrinketId(nextActive);
+    sceneRef.current?.setDeskSlots(nextSlots, trinketState, photoAlbum);
+    persistCurrentSave({ activeTrinketId: nextActive, deskSlots: nextSlots });
+    showFeedback(trinketId ? 'Pajangan Ditempatkan' : 'Pajangan Disimpan', feedbackDetail);
+  };
+
+  const handleEnterArrangeMode = () => {
+    if (isOnBreak) return;
+    soundEngine.unlock();
+    soundEngine.playWoodTap(1.0);
+    setShopOpen(false);
+    setPhoneOpen(false);
+    setSelectedSlotId(findFirstEmptySlot(deskSlots) ?? 'right-1');
+    setActivePreset('front');
+    sceneRef.current?.setCameraPreset('front');
+    setArrangeMode(true);
+  };
+
+  const handleExitArrangeMode = () => {
+    soundEngine.unlock();
+    soundEngine.playWoodTap(0.9);
+    setArrangeMode(false);
+    persistCurrentSave({
+      deskSlots,
+      deskPresets,
+      activeTrinketId: getFirstPlacedItemId(deskSlots),
+    });
+  };
+
+  const handlePlaceInSlot = (slotId: DeskSlotId, itemId: DeskTrinketId) => {
+    if (!ownedTrinkets.includes(itemId)) return;
+    soundEngine.unlock();
+    soundEngine.playWoodTap(1.08);
+    const nextSlots = placeItemInSlot(deskSlots, slotId, itemId);
+    const nextActive = getFirstPlacedItemId(nextSlots);
+    setDeskSlots(nextSlots);
+    setActiveTrinketId(nextActive);
+    sceneRef.current?.setDeskSlots(nextSlots, trinketState, photoAlbum);
+    persistCurrentSave({ deskSlots: nextSlots, activeTrinketId: nextActive });
+  };
+
+  const handleRotateSlot = (slotId: DeskSlotId) => {
+    if (!deskSlots[slotId]) return;
+    soundEngine.unlock();
+    soundEngine.playWoodTap(1.22);
+    const nextSlots = rotateSlotItem(deskSlots, slotId);
+    setDeskSlots(nextSlots);
+    sceneRef.current?.setDeskSlots(nextSlots, trinketState, photoAlbum);
+    persistCurrentSave({ deskSlots: nextSlots });
+  };
+
+  const handleRemoveSlot = (slotId: DeskSlotId) => {
+    if (!deskSlots[slotId]) return;
+    soundEngine.unlock();
+    soundEngine.playWoodTap(0.84);
+    const nextSlots = removeSlotItem(deskSlots, slotId);
+    const nextActive = getFirstPlacedItemId(nextSlots);
+    setDeskSlots(nextSlots);
+    setActiveTrinketId(nextActive);
+    sceneRef.current?.setDeskSlots(nextSlots, trinketState, photoAlbum);
+    persistCurrentSave({ deskSlots: nextSlots, activeTrinketId: nextActive });
+  };
+
+  const handleRemoveTrinketFromAll = (itemId: DeskTrinketId) => {
+    soundEngine.unlock();
+    soundEngine.playWoodTap(0.84);
+    const nextSlots = removeItemFromAllSlots(deskSlots, itemId);
+    const nextActive = getFirstPlacedItemId(nextSlots);
+    setDeskSlots(nextSlots);
+    setActiveTrinketId(nextActive);
+    sceneRef.current?.setDeskSlots(nextSlots, trinketState, photoAlbum);
+    persistCurrentSave({ deskSlots: nextSlots, activeTrinketId: nextActive });
+    const def = DESK_TRINKETS.find((t) => t.id === itemId);
+    showFeedback('Pajangan Disimpan', `${def?.name ?? 'Pajangan'} disimpan ke koleksi.`);
+  };
+
+  const handleSaveDeskPreset = (index: 0 | 1) => {
+    soundEngine.unlock();
+    soundEngine.playComplete();
+    const nextPresets = [...deskPresets];
+    nextPresets[index] = cloneDeskSlots(deskSlots);
+    setDeskPresets(nextPresets);
+    persistCurrentSave({ deskPresets: nextPresets });
+    showFeedback(`Preset ${index + 1} Tersimpan`, 'Susunan pajangan meja berhasil disimpan.');
+  };
+
+  const handleApplyDeskPreset = (index: 0 | 1) => {
+    const preset = deskPresets[index];
+    if (!preset) return;
+    soundEngine.unlock();
+    soundEngine.playWoodTap(1.1);
+    const nextSlots = normalizeDeskSlots(preset, null, ownedTrinkets);
+    const nextActive = getFirstPlacedItemId(nextSlots);
+    setDeskSlots(nextSlots);
+    setActiveTrinketId(nextActive);
+    sceneRef.current?.setDeskSlots(nextSlots, trinketState, photoAlbum);
+    persistCurrentSave({ deskSlots: nextSlots, activeTrinketId: nextActive });
+    showFeedback(`Preset ${index + 1} Diterapkan`, 'Susunan meja langsung diperbarui.');
   };
 
   const handleReplyGroupChat = (messageId: string, optionIndex: number) => {
@@ -4124,6 +4330,12 @@ export default function App() {
     setMonthlyProgress(createEmptyMonthlyProgress(1, 1));
     setYearlyModifiers({ 1: freshMod });
     setOwnedItems([]);
+    setOwnedTrinkets([]);
+    setActiveTrinketId(null);
+    const resetSlots = createEmptyDeskSlots();
+    setDeskSlots(resetSlots);
+    setDeskPresets([null, null]);
+    setArrangeMode(false);
     setSavingsGoalId(SAVINGS_GOALS[0].id);
     setActiveStationId('pinggiran');
     setMood(88);
@@ -4160,6 +4372,8 @@ export default function App() {
     setShowPayslipModal(false);
     setConfirmingReset(false);
     sceneRef.current?.setDecorations([]);
+    sceneRef.current?.setDeskSlots(resetSlots, trinketState, []);
+    sceneRef.current?.setArrangeMode(false, null);
     sceneRef.current?.setStationVariant('pinggiran');
     sceneRef.current?.setWindowBlindClosed(false);
     soundEngine.playClick();
@@ -4241,6 +4455,17 @@ export default function App() {
     setMonthlyProgress(restored.monthlyProgress);
     setYearlyModifiers(restored.yearlyModifiers);
     setOwnedItems(restored.ownedItems);
+    const restoredOwnedTrinkets = restored.ownedTrinkets ?? [];
+    setOwnedTrinkets(restoredOwnedTrinkets);
+    const restoredSlots = normalizeDeskSlots(
+      restored.deskSlots,
+      restored.activeTrinketId ?? null,
+      restoredOwnedTrinkets,
+    );
+    setDeskSlots(restoredSlots);
+    setDeskPresets(normalizeDeskPresets(restored.deskPresets, restoredOwnedTrinkets));
+    setActiveTrinketId(getFirstPlacedItemId(restoredSlots));
+    setArrangeMode(false);
     setSavingsGoalId(restored.savingsGoalId);
     setActiveStationId(restored.activeStationId);
     setMood(restored.mood);
@@ -4272,6 +4497,12 @@ export default function App() {
         createInitialPersonalRecords(restored.personalBalance),
     );
     setTutorialStepIndex(importedTutDone ? null : 0);
+    sceneRef.current?.setDeskSlots(
+      restoredSlots,
+      restored.trinketState ?? createDefaultTrinketState(),
+      restored.photoAlbum ?? [],
+    );
+    sceneRef.current?.setArrangeMode(false, null);
     soundEngine.playComplete();
     showFeedback('Save Dipulihkan', `Tahun ${restored.year}, Hari ${restored.dayOfYear} aktif.`);
   };
@@ -5403,38 +5634,40 @@ export default function App() {
       {/* Playing HUD (hidden cleanly during Photo / Free-Cam Mode or Outdoor Photo Booth) */}
       {screen === 'playing' && !hudHidden && !photoBoothOpen && (
         <>
-          <TopBar
-            calendar={calendar}
-            currentMinutes={currentMinutes}
-            balance={balance}
-            ticketsSold={shiftStats.ticketsSold}
-            weather={currentWeather}
-            mood={mood}
-            roomTempC={roomTempC}
-            fanSpeed={fanSpeed}
-            windowSmudge={windowSmudge}
-            rushHourStatus={
-              rushHourActive
-                ? { remainingSec: rushHourRemainingSec, served: rushHourStats.served }
-                : null
-            }
-            specialEventTitle={specialEvent?.title ?? null}
-            onCycleFan={handleCycleFan}
-            onWipeGlass={handleWipeGlass}
-            onOpenPhone={() => {
-              soundEngine.playClick();
-              setPhoneOpen(true);
-            }}
-            onTogglePhotoMode={() => {
-              soundEngine.playClick();
-              setHudHidden(true);
-            }}
-            onOpenSettings={() => setSettingsOpen(true)}
-            onFullscreenUnsupported={(msg) => showFeedback('Info Layar Penuh', msg, 'gentle')}
-            pulsePhone={tutorialHighlights.pulsePhone}
-          />
+          {!arrangeMode && (
+            <TopBar
+              calendar={calendar}
+              currentMinutes={currentMinutes}
+              balance={balance}
+              ticketsSold={shiftStats.ticketsSold}
+              weather={currentWeather}
+              mood={mood}
+              roomTempC={roomTempC}
+              fanSpeed={fanSpeed}
+              windowSmudge={windowSmudge}
+              rushHourStatus={
+                rushHourActive
+                  ? { remainingSec: rushHourRemainingSec, served: rushHourStats.served }
+                  : null
+              }
+              specialEventTitle={specialEvent?.title ?? null}
+              onCycleFan={handleCycleFan}
+              onWipeGlass={handleWipeGlass}
+              onOpenPhone={() => {
+                soundEngine.playClick();
+                setPhoneOpen(true);
+              }}
+              onTogglePhotoMode={() => {
+                soundEngine.playClick();
+                setHudHidden(true);
+              }}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onFullscreenUnsupported={(msg) => showFeedback('Info Layar Penuh', msg, 'gentle')}
+              pulsePhone={tutorialHighlights.pulsePhone}
+            />
+          )}
 
-          {!isOnBreak && activeOrder && passengerAtWindow && (
+          {!arrangeMode && !isOnBreak && activeOrder && passengerAtWindow && (
             <ActiveOrderBanner
               order={activeOrder}
               idVerified={draft.idVerified}
@@ -5447,7 +5680,7 @@ export default function App() {
             />
           )}
 
-          {!isOnBreak && activeOrder && passengerAtWindow && (
+          {!arrangeMode && !isOnBreak && activeOrder && passengerAtWindow && (
             <PassengerDialogCard
               order={activeOrder}
               activePreset={activePreset}
@@ -5524,10 +5757,24 @@ export default function App() {
             />
           )}
 
-          {!anyModalOpen && <DeskTooltip label={deskTooltip} />}
+          {!arrangeMode && !anyModalOpen && <DeskTooltip label={deskTooltip} />}
+
+          {/* Subtle corner button to enter Desk Arrange Mode inside booth */}
+          {!arrangeMode && !isOnBreak && !anyModalOpen && activePreset !== 'monitor' && (
+            <button
+              type="button"
+              onClick={handleEnterArrangeMode}
+              title="Tata Meja"
+              aria-label="Tata Meja"
+              className="fixed right-3 top-[58px] z-20 flex h-9 items-center gap-1.5 rounded-xl border border-[#c58a2c]/55 bg-[#15241e]/90 px-2.5 text-[11px] font-bold text-[#f4efe4] shadow-md transition active:scale-95"
+            >
+              <LayoutGrid className="h-3.5 w-3.5 text-[#e8c468]" />
+              <span className="hidden sm:inline">Tata Meja</span>
+            </button>
+          )}
 
           {/* Subtle non-blocking queue badge & quiet platform micro-moments */}
-          {!isOnBreak && !anyModalOpen && activePreset === 'front' && (
+          {!arrangeMode && !isOnBreak && !anyModalOpen && activePreset === 'front' && (
             <div
               className={`pointer-events-none fixed left-3 z-20 flex flex-col items-start gap-1.5 ${
                 activeOrder && passengerAtWindow ? 'top-[116px]' : 'top-[56px]'
@@ -5660,7 +5907,7 @@ export default function App() {
             </>
           )}
 
-          {!isOnBreak && !anyModalOpen && activeQuickInquiry && (
+          {!arrangeMode && !isOnBreak && !anyModalOpen && activeQuickInquiry && (
             <div className="fixed bottom-24 left-1/2 z-30 w-[calc(100vw-24px)] max-w-sm -translate-x-1/2 rounded-2xl border border-[#c58a2c]/70 bg-[#15241e]/95 p-3 text-[#f4efe4] shadow-2xl landscape:bottom-4">
               <div className="mb-1 flex items-center justify-between gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#e8c468]">
@@ -5692,7 +5939,7 @@ export default function App() {
             </div>
           )}
 
-          {activeTutorialStep && (
+          {!arrangeMode && activeTutorialStep && (
             <TutorialHint
               step={activeTutorialStep}
               dockPosition={activePreset === 'front' ? 'bottom' : 'below_banner'}
@@ -5702,13 +5949,39 @@ export default function App() {
             />
           )}
 
-          {!isOnBreak && (
+          {!arrangeMode && !isOnBreak && (
             <CameraSnapBar
               activePreset={activePreset}
               onSelectPreset={handleSelectPreset}
               contextAction={contextAction}
               pulsePreset={tutorialHighlights.pulsePreset}
               pulseContextAction={tutorialHighlights.pulseContextAction}
+            />
+          )}
+
+          {arrangeMode && !isOnBreak && !anyModalOpen && (
+            <DeskArrangeBar
+              selectedSlotId={selectedSlotId}
+              deskSlots={deskSlots}
+              ownedTrinkets={ownedTrinkets}
+              deskPresets={deskPresets}
+              onSelectSlot={(slotId) => {
+                soundEngine.unlock();
+                soundEngine.playWoodTap(1.15);
+                setSelectedSlotId(slotId);
+              }}
+              onPlaceItem={handlePlaceInSlot}
+              onRotateSlot={handleRotateSlot}
+              onRemoveSlot={handleRemoveSlot}
+              onSavePreset={handleSaveDeskPreset}
+              onApplyPreset={handleApplyDeskPreset}
+              onOpenShopTrinkets={() => {
+                soundEngine.playClick();
+                setArrangeMode(false);
+                setShopInitialTab('pajangan');
+                setShopOpen(true);
+              }}
+              onDone={handleExitArrangeMode}
             />
           )}
         </>
@@ -5790,15 +6063,22 @@ export default function App() {
           ownedItems={ownedItems}
           ownedTrinkets={ownedTrinkets}
           activeTrinketId={activeTrinketId}
+          deskSlots={deskSlots}
+          initialTab={shopInitialTab}
+          onEnterArrangeMode={isOnBreak ? undefined : handleEnterArrangeMode}
           onBuyTrinket={handleBuyTrinket}
           onEquipTrinket={handleEquipTrinket}
+          onRemoveTrinket={handleRemoveTrinketFromAll}
           savingsGoalId={savingsGoalId}
           savingsAccount={savingsAccount}
           onDepositSavings={handleDepositSavings}
           onWithdrawSavings={handleWithdrawSavings}
           onBuyItem={handleBuyItem}
           onSelectGoal={handleSelectGoal}
-          onClose={() => setShopOpen(false)}
+          onClose={() => {
+            setShopOpen(false);
+            setShopInitialTab('upgrade');
+          }}
         />
       )}
 
@@ -5878,7 +6158,7 @@ export default function App() {
       )}
 
       {/* Station Ecosystem Event Prompt (Fase 6) */}
-      {screen === 'playing' && !anyModalOpen && !isOnBreak && (
+      {screen === 'playing' && !arrangeMode && !anyModalOpen && !isOnBreak && (
         <StationEventPrompt
           visitor={activeVisitor}
           lostPerson={lostPerson}

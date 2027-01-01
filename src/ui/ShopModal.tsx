@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Check, ShoppingBag, Target, Wallet, X } from 'lucide-react';
-import type { CareerRank, DeskTrinketId, SavingsAccountState } from '../types/game';
+import { Check, LayoutGrid, ShoppingBag, Target, Wallet, X } from 'lucide-react';
+import type { CareerRank, DeskSlotsMap, DeskTrinketId, SavingsAccountState } from '../types/game';
 import { SHOP_ITEMS } from '../systems/shopSystem';
 import { DESK_TRINKETS } from '../systems/deskTrinketSystem';
+import { findSlotContainingItem, getDeskSlotDef } from '../systems/deskLayoutSystem';
 import { SAVINGS_GOALS, getSavingsGoalById } from '../systems/careerSystem';
 import { formatRupiah } from '../systems/ticketSystem';
 import { DeskPropIcon } from './DeskPropIcons';
@@ -18,8 +19,11 @@ interface ShopModalProps {
   savingsAccount?: SavingsAccountState;
   ownedTrinkets?: DeskTrinketId[];
   activeTrinketId?: DeskTrinketId | null;
+  deskSlots?: DeskSlotsMap;
+  onEnterArrangeMode?: () => void;
   onBuyTrinket?: (trinketId: DeskTrinketId) => void;
   onEquipTrinket?: (trinketId: DeskTrinketId | null) => void;
+  onRemoveTrinket?: (trinketId: DeskTrinketId) => void;
   initialTab?: 'upgrade' | 'decor' | 'pajangan' | 'tabungan';
   onDepositSavings?: (amount: number) => void;
   onWithdrawSavings?: (amount: number) => void;
@@ -38,8 +42,11 @@ export function ShopModal({
   savingsAccount,
   ownedTrinkets = [],
   activeTrinketId = null,
+  deskSlots,
+  onEnterArrangeMode,
   onBuyTrinket,
   onEquipTrinket,
+  onRemoveTrinket,
   initialTab = 'upgrade',
   onDepositSavings,
   onWithdrawSavings,
@@ -103,14 +110,26 @@ export function ShopModal({
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup toko"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#3d4d46] hover:bg-[#e5dcc9]"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {onEnterArrangeMode && (
+              <button
+                type="button"
+                onClick={onEnterArrangeMode}
+                className="flex h-9 items-center gap-1 rounded-lg bg-[#1e332b] px-2.5 text-[11px] font-bold text-[#e8c373] hover:bg-[#2a473c] active:scale-95 whitespace-nowrap"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span>Tata Meja</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup toko"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#3d4d46] hover:bg-[#e5dcc9]"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* Tabs */}
@@ -242,52 +261,86 @@ export function ShopModal({
               </div>
             </div>
           ) : tab === 'pajangan' ? (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              {DESK_TRINKETS.map((trinket) => {
-                const owned = ownedTrinkets.includes(trinket.id);
-                const isActive = activeTrinketId === trinket.id;
-                const canAfford = personalBalance >= trinket.price;
-                return (
-                  <div
-                    key={trinket.id}
-                    className={`flex flex-col rounded-xl border p-2.5 transition-colors ${
-                      isActive
-                        ? 'border-[#2b7352] bg-[#e6f0eb]'
-                        : 'border-[#1e332b]/15 bg-[#efe6d4]'
-                    }`}
-                  >
-                    <div className="flex flex-col items-center text-center">
-                      <DeskPropIcon id={trinket.id} className="h-16 w-16" />
-                      <h3 className="mt-2 line-clamp-2 text-xs font-bold leading-tight text-[#182620]">
-                        {trinket.name}
-                      </h3>
-                      <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[#4e5f57]">
-                        {trinket.subtitle}
-                      </p>
+            <div className="space-y-3">
+              {onEnterArrangeMode && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#2b7352]/35 bg-[#e6f0eb] px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#182620]">
+                      Atur Posisi Pajangan 3D
                     </div>
+                    <p className="text-[11px] text-[#4e5f57]">
+                      Pasang, putar, atau simpan pajangan di 6 slot meja & rak dinding.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onEnterArrangeMode}
+                    className="flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#1e332b] px-3 text-xs font-bold text-[#e8c373] hover:bg-[#2a473c] active:scale-95 whitespace-nowrap"
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    <span>Tata Meja</span>
+                  </button>
+                </div>
+              )}
 
-                    <div className="mt-auto pt-2.5 text-center">
-                      <div className="mb-1.5 font-mono text-[11px] font-bold tabular-nums text-[#1e332b]">
-                        {isActive ? (
-                          <span className="inline-flex items-center gap-1 text-[#2b7352]">
-                            <Check className="h-3 w-3" />
-                            Terpasang
-                          </span>
-                        ) : owned ? (
-                          <span className="text-[#4e5f57]">Dimiliki</span>
-                        ) : (
-                          formatRupiah(trinket.price)
-                        )}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {DESK_TRINKETS.map((trinket) => {
+                  const owned = ownedTrinkets.includes(trinket.id);
+                  const placedSlot = deskSlots
+                    ? findSlotContainingItem(deskSlots, trinket.id)
+                    : activeTrinketId === trinket.id
+                      ? 'right-1'
+                      : null;
+                  const isActive = Boolean(placedSlot);
+                  const placedLabel = placedSlot ? getDeskSlotDef(placedSlot).shortLabel : null;
+                  const canAfford = personalBalance >= trinket.price;
+                  return (
+                    <div
+                      key={trinket.id}
+                      className={`flex flex-col rounded-xl border p-2.5 transition-colors ${
+                        isActive
+                          ? 'border-[#2b7352] bg-[#e6f0eb]'
+                          : 'border-[#1e332b]/15 bg-[#efe6d4]'
+                      }`}
+                    >
+                      <div className="flex flex-col items-center text-center">
+                        <DeskPropIcon id={trinket.id} className="h-16 w-16" />
+                        <h3 className="mt-2 line-clamp-2 text-xs font-bold leading-tight text-[#182620]">
+                          {trinket.name}
+                        </h3>
+                        <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[#4e5f57]">
+                          {trinket.subtitle}
+                        </p>
                       </div>
 
-                      {owned ? (
-                        isActive ? (
-                          <button
-                            type="button"
-                            onClick={() => onEquipTrinket?.(null)}
-                            className="min-h-[36px] w-full rounded-lg border border-[#1e332b]/20 bg-[#f4efe4] px-2 text-[11px] font-semibold text-[#52615a] hover:bg-[#e5dcc9] active:scale-95"
-                          >
-                            Lepas
+                      <div className="mt-auto pt-2.5 text-center">
+                        <div className="mb-1.5 font-mono text-[11px] font-bold tabular-nums text-[#1e332b]">
+                          {isActive ? (
+                            <span className="inline-flex items-center gap-1 text-[#2b7352]">
+                              <Check className="h-3 w-3" />
+                              {placedLabel ? `Di ${placedLabel}` : 'Terpasang'}
+                            </span>
+                          ) : owned ? (
+                            <span className="text-[#4e5f57]">Dimiliki</span>
+                          ) : (
+                            formatRupiah(trinket.price)
+                          )}
+                        </div>
+
+                        {owned ? (
+                          isActive ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (onRemoveTrinket) {
+                                  onRemoveTrinket(trinket.id);
+                                } else {
+                                  onEquipTrinket?.(null);
+                                }
+                              }}
+                              className="min-h-[36px] w-full rounded-lg border border-[#1e332b]/20 bg-[#f4efe4] px-2 text-[11px] font-semibold text-[#52615a] hover:bg-[#e5dcc9] active:scale-95"
+                            >
+                              Lepas
                           </button>
                         ) : (
                           <button
@@ -316,6 +369,7 @@ export function ShopModal({
                   </div>
                 );
               })}
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">

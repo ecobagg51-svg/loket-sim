@@ -1009,7 +1009,27 @@ export interface SaveData {
   // Staff rename rule (1x free, then Rp100.000) & personal records in Journal
   hasUsedFreeRename?: boolean;
   personalRecords?: PersonalRecords;
+  // Slot-based Mode Tata Meja layout & presets (backward compatible)
+  deskSlots?: Record<string, { itemId: string; rotStep: number } | null>;
+  deskPresets?: Array<Record<string, { itemId: string; rotStep: number } | null> | null>;
 }
+
+export type DeskSlotId =
+  | 'left-1'
+  | 'left-2'
+  | 'right-1'
+  | 'right-2'
+  | 'shelf-1'
+  | 'shelf-2';
+
+export type DeskSlotZone = 'desk-left' | 'desk-right' | 'wall-shelf';
+
+export interface DeskSlotPlacement {
+  itemId: DeskTrinketId;
+  rotStep: number; // 0..7 (each step = +45°)
+}
+
+export type DeskSlotsMap = Record<DeskSlotId, DeskSlotPlacement | null>;
 
 export interface PersonalRecords {
   maxPassengersInShift: number;

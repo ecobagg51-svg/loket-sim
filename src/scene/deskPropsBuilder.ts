@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import type { DeskTrinketId, DeskTrinketState, InteractiveTarget, PhotoSnapshot } from '../types/game';
+import type {
+  DeskSlotId,
+  DeskSlotsMap,
+  DeskTrinketId,
+  DeskTrinketState,
+  InteractiveTarget,
+  PhotoSnapshot,
+} from '../types/game';
+import { DESK_SLOTS, getPlacementRotationY } from '../systems/deskLayoutSystem';
 import { buildDeskTrinkets, type DeskTrinketRefs } from './deskTrinketBuilder';
 import {
   createPbrStandardMaterial,
@@ -25,6 +33,15 @@ export interface DeskPropsRefs {
     state?: DeskTrinketState,
     albumPhotos?: PhotoSnapshot[],
   ) => void;
+  setDeskSlots: (
+    slots: DeskSlotsMap,
+    state?: DeskTrinketState,
+    albumPhotos?: PhotoSnapshot[],
+  ) => void;
+  setArrangeMode: (active: boolean, selectedSlotId: DeskSlotId | null) => void;
+  triggerSlotInteraction: (slotId: DeskSlotId) => void;
+  getSlotItemId: (slotId: DeskSlotId) => DeskTrinketId | null;
+  slotClickables: THREE.Object3D[];
   triggerTrinketInteraction: (trinketId?: DeskTrinketId | null) => void;
   getEquippedTrinketId: () => DeskTrinketId | null;
   updateAnimations: (dt: number, elapsed: number) => void;
@@ -785,10 +802,36 @@ export function buildDeskProps(
   });
   addProxy(crumbsGroup, 0.14, 0.05, 0.14, 0.02, 'desk_crumbs');
 
-  // ==================== 13. SLOT PRINTILAN PAJANGAN MEJA INTERAKTIF ====================
-  const trinkets = buildDeskTrinkets(tagClickable);
-  trinkets.group.position.set(0.66, deskTopY, -0.16);
-  group.add(trinkets.group);
+  // ==================== 13. SLOT PRINTILAN PAJANGAN MEJA & RAK (MODE TATA MEJA) ====================
+  // Rak kayu kecil tambahan di atas rak miniatur kereta untuk slot dinding (shelf-1, shelf-2)
+  const upperShelfGroup = new THREE.Group();
+  upperShelfGroup.position.set(1.7, 1.98, 0.8);
+  upperShelfGroup.rotation.y = -Math.PI / 2;
+  group.add(upperShelfGroup);
+  const upperShelfMat = track(new THREE.MeshStandardMaterial({ color: 0x6b4528, roughness: 0.78 }));
+  const upperPlank = new THREE.Mesh(track(new THREE.BoxGeometry(0.64, 0.028, 0.17)), upperShelfMat);
+  upperPlank.castShadow = true;
+  upperPlank.receiveShadow = true;
+  upperShelfGroup.add(upperPlank);
+  const upperBackLip = new THREE.Mesh(track(new THREE.BoxGeometry(0.64, 0.045, 0.016)), upperShelfMat);
+  upperBackLip.position.set(0, 0.024, -0.077);
+  upperShelfGroup.add(upperBackLip);
+  [-0.22, 0.22].forEach((bx) => {
+    const bracket = new THREE.Mesh(track(new THREE.BoxGeometry(0.024, 0.06, 0.1)), upperShelfMat);
+    bracket.position.set(bx, -0.038, -0.03);
+    upperShelfGroup.add(bracket);
+  });
+
+  const slotRigs = new Map<DeskSlotId, DeskTrinketRefs>();
+  const slotClickables: THREE.Object3D[] = [];
+  for (const slotDef of DESK_SLOTS) {
+    const rig = buildDeskTrinkets(tagClickable, { slotId: slotDef.slotId });
+    rig.group.position.set(slotDef.position[0], slotDef.position[1], slotDef.position[2]);
+    rig.group.rotation.y = slotDef.baseRotationY;
+    group.add(rig.group);
+    slotRigs.set(slotDef.slotId, rig);
+    slotClickables.push(...rig.slotClickables);
+  }
 
   let steamBoostTimer = 0;
   let tossAnimTimer = 0;
@@ -828,14 +871,43 @@ export function buildDeskProps(
     setCrumbsVisible(visible: boolean) {
       crumbsGroup.visible = visible;
     },
+    slotClickables,
     setEquippedTrinket(trinketId, state, albumPhotos) {
-      trinkets.setEquippedTrinket(trinketId, state, albumPhotos);
+      slotRigs.get('right-1')?.setEquippedTrinket(trinketId, state, albumPhotos);
+    },
+    setDeskSlots(slots, state, albumPhotos) {
+      for (const slotDef of DESK_SLOTS) {
+        const rig = slotRigs.get(slotDef.slotId);
+        if (!rig) continue;
+        const placement = slots[slotDef.slotId];
+        rig.group.rotation.y = getPlacementRotationY(slotDef, placement);
+        rig.setEquippedTrinket(placement?.itemId ?? null, state, albumPhotos);
+      }
+    },
+    setArrangeMode(active, selectedSlotId) {
+      for (const slotDef of DESK_SLOTS) {
+        slotRigs.get(slotDef.slotId)?.setArrangeHighlight(active, slotDef.slotId === selectedSlotId);
+      }
+    },
+    triggerSlotInteraction(slotId) {
+      slotRigs.get(slotId)?.triggerInteraction();
+    },
+    getSlotItemId(slotId) {
+      return slotRigs.get(slotId)?.getEquippedId() ?? null;
     },
     triggerTrinketInteraction(trinketId) {
-      trinkets.triggerInteraction(trinketId);
+      if (trinketId) {
+        for (const rig of slotRigs.values()) {
+          if (rig.getEquippedId() === trinketId) {
+            rig.triggerInteraction(trinketId);
+            return;
+          }
+        }
+      }
+      slotRigs.get('right-1')?.triggerInteraction(trinketId);
     },
     getEquippedTrinketId() {
-      return trinkets.getEquippedId();
+      return slotRigs.get('right-1')?.getEquippedId() ?? null;
     },
     updateAnimations(dt: number, elapsed: number) {
       if (inkRefillTimer > 0) {
@@ -890,10 +962,10 @@ export function buildDeskProps(
           failedTicketGroup.rotation.set(0, 0, 0);
         }
       }
-      trinkets.updateAnimations(dt, elapsed);
+      slotRigs.forEach((rig) => rig.updateAnimations(dt, elapsed));
     },
     dispose() {
-      trinkets.dispose();
+      slotRigs.forEach((rig) => rig.dispose());
       pbrMats.forEach((m) => unregisterPbrMaterial(m));
       disposables.forEach((d) => d.dispose());
     },
