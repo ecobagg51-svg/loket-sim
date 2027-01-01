@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Award, BookMarked, Package, Users, X } from 'lucide-react';
+import { Award, BookMarked, CalendarCheck2, Flame, Package, Soup, Trophy, Users, Wallet, X } from 'lucide-react';
 import type {
   JournalStats,
   LostItemRecord,
+  PersonalRecords,
   RegularId,
   RegularRelation,
 } from '../types/game';
@@ -12,6 +13,7 @@ import {
   getMostCommonWeather,
 } from '../systems/stationSystem';
 import { REGULAR_PROFILES } from '../systems/regularsSystem';
+import { formatRupiah } from '../systems/ticketSystem';
 
 import { canArchiveLostItem } from '../systems/boothOpsSystem';
 
@@ -25,6 +27,7 @@ interface JournalModalProps {
   lostFoundHistory: LostItemRecord[];
   currentDayOfYear?: number;
   currentYear?: number;
+  personalRecords?: PersonalRecords;
   onArchiveLostItem?: (itemId: string) => void;
   onClose: () => void;
 }
@@ -39,10 +42,21 @@ export function JournalModal({
   lostFoundHistory,
   currentDayOfYear = 1,
   currentYear = 1,
+  personalRecords,
   onArchiveLostItem,
   onClose,
 }: JournalModalProps) {
-  const [tab, setTab] = useState<'stats' | 'regulars' | 'achievements' | 'lost'>('stats');
+  const [tab, setTab] = useState<'stats' | 'records' | 'regulars' | 'achievements' | 'lost'>('stats');
+  const rec: PersonalRecords = personalRecords ?? {
+    maxPassengersInShift: 0,
+    maxPassengersDate: '-',
+    highestPersonalBalance: 0,
+    highestBalanceDate: '-',
+    totalBaksoMieBowls: 0,
+    bestAccuracyStreak: 0,
+    currentAccuracyStreak: 0,
+    longestServiceDays: totalShiftsCompleted,
+  };
 
   return (
     <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f1914]/76 p-3 sm:p-4">
@@ -81,13 +95,14 @@ export function JournalModal({
           </button>
         </div>
 
-        <div className="grid grid-cols-4 gap-1 border-b border-[#1e332b]/10 bg-[#eae1cf] p-1.5">
+        <div className="grid grid-cols-5 gap-1 border-b border-[#1e332b]/10 bg-[#eae1cf] p-1.5">
           {(
             [
               { id: 'stats', label: 'Rekap' },
+              { id: 'records', label: 'Rekor' },
               { id: 'regulars', label: 'Langganan' },
               { id: 'achievements', label: 'Lencana' },
-              { id: 'lost', label: 'Lost&Found' },
+              { id: 'lost', label: 'Lost&F' },
             ] as const
           ).map((t) => (
             <button
@@ -250,6 +265,91 @@ export function JournalModal({
                   <span className="font-mono font-semibold tabular-nums text-[#182620]">
                     {journalStats.lostPersonsReunited ?? 0}×
                   </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'records' && (
+            <div className="space-y-2.5">
+              <div className="rounded-xl border border-[#c58a2c]/35 bg-[#fbf3e1] px-3 py-2 text-[11px] text-[#593c0f]">
+                Catatan otomatis capaian terbaikmu selama bertugas — tersimpan rapi di HP.
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-xl border border-[#1e332b]/12 bg-[#efe6d4] p-3">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#4a5b53]">
+                    <Trophy className="h-3.5 w-3.5 shrink-0 text-[#c58a2c]" />
+                    <span>Rekor 1 Shift</span>
+                  </div>
+                  <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[#1e332b]">
+                    {rec.maxPassengersInShift} org
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-[#5e6e66]">
+                    {rec.maxPassengersInShift > 0 ? `Diraih: ${rec.maxPassengersDate}` : 'Belum tercatat'}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#1e332b]/12 bg-[#efe6d4] p-3">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#4a5b53]">
+                    <Wallet className="h-3.5 w-3.5 shrink-0 text-[#2b7352]" />
+                    <span>Saldo Tertinggi</span>
+                  </div>
+                  <div className="mt-1 font-mono text-sm font-bold tabular-nums text-[#2b7352] sm:text-base">
+                    {formatRupiah(rec.highestPersonalBalance)}
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-[#5e6e66]">
+                    Diraih: {rec.highestBalanceDate}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#1e332b]/12 bg-[#efe6d4] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#d47c48]/20 text-[#9c4c22]">
+                      <Soup className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#182620]">
+                        Bakso & Mie Ayam Dimakan
+                      </div>
+                      <div className="text-[10px] text-[#5b6a63]">
+                        Total mangkuk jajan di gerobak area istirahat luar
+                      </div>
+                    </div>
+                  </div>
+                  <span className="font-mono text-lg font-bold tabular-nums text-[#9c4c22]">
+                    {rec.totalBaksoMieBowls} mangkuk
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-xl border border-[#1e332b]/12 bg-[#efe6d4] p-3">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#4a5b53]">
+                    <Flame className="h-3.5 w-3.5 shrink-0 text-[#b85233]" />
+                    <span>Streak 100% Terbaik</span>
+                  </div>
+                  <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[#b85233]">
+                    {rec.bestAccuracyStreak}×
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-[#5e6e66]">
+                    Saat ini: {rec.currentAccuracyStreak}× beruntun
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#1e332b]/12 bg-[#efe6d4] p-3">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#4a5b53]">
+                    <CalendarCheck2 className="h-3.5 w-3.5 shrink-0 text-[#1e332b]" />
+                    <span>Hari Bertugas</span>
+                  </div>
+                  <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[#1e332b]">
+                    {Math.max(rec.longestServiceDays, totalShiftsCompleted)} hr
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-[#5e6e66]">
+                    Total shift diselesaikan
+                  </div>
                 </div>
               </div>
             </div>

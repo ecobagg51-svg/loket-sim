@@ -1002,10 +1002,24 @@ export interface SaveData {
   ownedLockerCollectibles?: string[];
   equippedHelmetColor?: string | null;
   outdoorNoticeText?: string;
-  // Redeem code & voucher fields (backward compatible)
+  // Redeem code & voucher fields (kept optional for backward compatibility with claimed saves)
   redeemedCodes?: string[];
   breakFoodVouchers?: number;
   deliveryVouchers?: number;
+  // Staff rename rule (1x free, then Rp100.000) & personal records in Journal
+  hasUsedFreeRename?: boolean;
+  personalRecords?: PersonalRecords;
+}
+
+export interface PersonalRecords {
+  maxPassengersInShift: number;
+  maxPassengersDate: string;
+  highestPersonalBalance: number;
+  highestBalanceDate: string;
+  totalBaksoMieBowls: number;
+  bestAccuracyStreak: number;
+  currentAccuracyStreak: number;
+  longestServiceDays: number;
 }
 
 export interface FeedbackMessage {

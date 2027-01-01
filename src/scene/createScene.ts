@@ -341,11 +341,80 @@ export function createStationScene(
   let powerMode: 'normal' | 'flicker' | 'emergency' = 'normal';
   let platformOutage = false;
   let wallLightOn = true;
+  let neonBlend = 1.0; // smooth 0..1 inside-booth ceiling neon factor
+  let baseHemiLight = 0.88;
+  let baseSunLight = 1.65;
   let baseBoothLight = 2.2;
   let basePlatformGlow = 0.6;
   let baseBoothEmissive = 0.65;
   let basePlatEmissive = 0.15;
   let baseDeskLampLight = 0.9;
+  let baseDeskLampEmissive = 0.6;
+  const NEON_COLOR_ON = new THREE.Color(0xfff7e2);
+  const NEON_COLOR_OFF = new THREE.Color(0x464d4a);
+  const DESK_LAMP_WARM_BOOST = new THREE.Color(0xffbe70);
+  const _deskLampBaseColor = new THREE.Color(0xffe0a8);
+  const _deskLampTargetColor = new THREE.Color();
+
+  const applyRoomLighting = (elapsedSec: number) => {
+    const insideDim = 1.0 - neonBlend;
+    if (powerMode === 'flicker') {
+      const pulse = Math.sin(elapsedSec * 42) > -0.15 ? 1 : 0.18;
+      const effNeon = breakModeActive ? 1.0 : neonBlend * pulse;
+      boothLight.intensity = baseBoothLight * effNeon;
+      booth.boothLampMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.04, baseBoothEmissive, effNeon);
+      booth.boothLampMaterial.color.lerpColors(NEON_COLOR_OFF, NEON_COLOR_ON, effNeon);
+      hemiLight.intensity = baseHemiLight * THREE.MathUtils.lerp(0.24, 1.0, effNeon);
+      sunLight.intensity = baseSunLight * THREE.MathUtils.lerp(0.28, 1.0, effNeon);
+      scene.environmentIntensity = THREE.MathUtils.lerp(0.2, 1.0, effNeon);
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(0.82, 1.12, effNeon);
+      booth.setEmergencyActive(pulse < 0.5);
+      booth.deskLampLight.intensity = Math.max(baseDeskLampLight, 2.0) * deskLampPreset.intensityMul;
+      booth.deskLampShadeMat.emissiveIntensity = Math.max(baseDeskLampEmissive, 1.25);
+    } else if (powerMode === 'emergency') {
+      const eff = breakModeActive ? 1.0 : 0.0;
+      boothLight.intensity = breakModeActive ? baseBoothLight * 0.25 : 0.0;
+      booth.boothLampMaterial.emissiveIntensity = 0.05;
+      booth.boothLampMaterial.color.copy(NEON_COLOR_OFF);
+      hemiLight.intensity = baseHemiLight * THREE.MathUtils.lerp(0.22, 1.0, eff);
+      sunLight.intensity = baseSunLight * THREE.MathUtils.lerp(0.25, 1.0, eff);
+      scene.environmentIntensity = THREE.MathUtils.lerp(0.18, 1.0, eff);
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(0.8, 1.12, eff);
+      booth.setEmergencyActive(true);
+      booth.deskLampLight.intensity = Math.max(baseDeskLampLight, 2.4) * deskLampPreset.intensityMul;
+      booth.deskLampShadeMat.emissiveIntensity = Math.max(baseDeskLampEmissive, 1.4);
+    } else {
+      // Ceiling neon tube light & emissive material
+      boothLight.intensity = baseBoothLight * neonBlend;
+      booth.boothLampMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.04, baseBoothEmissive, neonBlend);
+      booth.boothLampMaterial.color.lerpColors(NEON_COLOR_OFF, NEON_COLOR_ON, neonBlend);
+
+      // Ambient, directional sunlight, IBL reflections, and overall exposure
+      hemiLight.intensity = baseHemiLight * THREE.MathUtils.lerp(0.2, 1.0, neonBlend);
+      sunLight.intensity = baseSunLight * THREE.MathUtils.lerp(0.22, 1.0, neonBlend);
+      scene.environmentIntensity = THREE.MathUtils.lerp(0.16, 1.0, neonBlend);
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(0.8, 1.12, neonBlend);
+
+      booth.setEmergencyActive(false);
+
+      // Warm desk lamp becomes the focal cozy pool when main neon is dimmed
+      const normalDeskIntensity = platformOutage
+        ? Math.max(baseDeskLampLight, 1.75)
+        : baseDeskLampLight;
+      const dimDeskIntensity = Math.max(baseDeskLampLight, 2.6);
+      booth.deskLampLight.intensity =
+        THREE.MathUtils.lerp(dimDeskIntensity, normalDeskIntensity, neonBlend) *
+        deskLampPreset.intensityMul;
+      booth.deskLampShadeMat.emissiveIntensity = THREE.MathUtils.lerp(
+        Math.max(baseDeskLampEmissive, 1.45),
+        baseDeskLampEmissive,
+        neonBlend,
+      );
+      _deskLampBaseColor.setHex(deskLampPreset.lightHex);
+      _deskLampTargetColor.copy(_deskLampBaseColor).lerp(DESK_LAMP_WARM_BOOST, insideDim * 0.42);
+      booth.deskLampLight.color.copy(_deskLampTargetColor);
+    }
+  };
 
   // Passenger state
   let passengerRig: PassengerRig | null = null;
@@ -554,6 +623,8 @@ export function createStationScene(
       sunGlowIntensity *= 0.72;
     }
 
+    baseHemiLight = hemiLight.intensity;
+    baseSunLight = sunLight.intensity;
     baseBoothLight = boothLight.intensity;
     basePlatformGlow = platformGlow.intensity;
     baseBoothEmissive = booth.boothLampMaterial.emissiveIntensity;
@@ -562,6 +633,10 @@ export function createStationScene(
         ? booth.platformLampMaterials[0].emissiveIntensity
         : 0.2;
     baseDeskLampLight = booth.deskLampLight.intensity;
+    baseDeskLampEmissive = booth.deskLampShadeMat.emissiveIntensity;
+
+    // Immediately re-apply wall switch / power mode so clock ticks never reset booth brightness
+    applyRoomLighting(performance.now() * 0.001);
 
     if (scene.background instanceof THREE.Color) {
       scene.background.copy(_colorSky);
@@ -761,25 +836,9 @@ export function createStationScene(
     }
 
     // 2b. Power flicker / emergency light / wall switch / platform lamp outage modulation
-    if (powerMode === 'flicker') {
-      const pulse = Math.sin(elapsed * 42) > -0.15 ? 1 : 0.18;
-      boothLight.intensity = wallLightOn ? baseBoothLight * pulse : 0.08;
-      booth.boothLampMaterial.emissiveIntensity = wallLightOn ? baseBoothEmissive * pulse : 0.04;
-      booth.setEmergencyActive(pulse < 0.5);
-      booth.deskLampLight.intensity = Math.max(baseDeskLampLight, 1.45);
-    } else if (powerMode === 'emergency') {
-      boothLight.intensity = Math.min(baseBoothLight * 0.25, 0.55);
-      booth.boothLampMaterial.emissiveIntensity = 0.08;
-      booth.setEmergencyActive(true);
-      booth.deskLampLight.intensity = Math.max(baseDeskLampLight, 1.9);
-    } else {
-      boothLight.intensity = wallLightOn ? baseBoothLight : 0.08;
-      booth.boothLampMaterial.emissiveIntensity = wallLightOn ? baseBoothEmissive : 0.04;
-      booth.setEmergencyActive(false);
-      booth.deskLampLight.intensity =
-        (platformOutage || !wallLightOn ? Math.max(baseDeskLampLight, 1.75) : baseDeskLampLight) *
-        deskLampPreset.intensityMul;
-    }
+    const targetNeon = breakModeActive || wallLightOn ? 1.0 : 0.0;
+    neonBlend = THREE.MathUtils.damp(neonBlend, targetNeon, 14, dt);
+    applyRoomLighting(elapsed);
 
     if (platformOutage) {
       platformGlow.intensity = Math.min(basePlatformGlow * 0.14, 0.22);

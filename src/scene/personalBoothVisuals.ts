@@ -307,8 +307,9 @@ export function buildPersonalBoothVisuals(
   tagClickable(snackHitProxy, 'desk_snack');
 
   // ==================== 4. RAK PAJANGAN MINIATUR KERETA ====================
+  // Ditempatkan di dinding kanan kosong antara Papan Jadwal (z: -0.57..0.29) & Loker (z: 1.32..1.80)
   const shelfGroup = new THREE.Group();
-  shelfGroup.position.set(1.71, 1.56, -0.32);
+  shelfGroup.position.set(1.7, 1.56, 0.8);
   shelfGroup.rotation.y = -Math.PI / 2;
   booth.add(shelfGroup);
 

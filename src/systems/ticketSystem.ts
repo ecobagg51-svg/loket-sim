@@ -1017,7 +1017,7 @@ export function buildSuggestedDraft(
   let selectedSeats: string[] = [];
   let seatLabel = generateSeatLabel(targetClass, order.quantity);
 
-  if (options?.pickSeats && order.serviceType === 'ticket') {
+  if (options?.pickSeats && (order.serviceType === 'ticket' || order.serviceType === 'reschedule')) {
     const layout = buildCoachLayout(
       targetClass,
       direction,

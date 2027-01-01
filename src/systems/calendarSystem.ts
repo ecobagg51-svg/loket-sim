@@ -135,3 +135,29 @@ export function formatShiftLabel(shift: ShiftType): string {
 export function formatShiftRange(shift: ShiftType): string {
   return shift === 'pagi' ? '06:00–13:30' : '13:30–21:00';
 }
+
+export function getNextWeekShiftSummary(
+  year: number,
+  dayOfYear: number,
+): { shift: ShiftType; label: string; range: string; text: string } {
+  const nextYear = dayOfYear + 7 > 365 ? year + 1 : year;
+  const nextDay = dayOfYear + 7 > 365 ? ((dayOfYear + 6) % 365) + 1 : dayOfYear + 7;
+  const nextInfo = getCalendarInfo(nextYear, nextDay);
+  const label = formatShiftLabel(nextInfo.shift);
+  const range = formatShiftRange(nextInfo.shift);
+  return {
+    shift: nextInfo.shift,
+    label,
+    range,
+    text: `Minggu depan: Shift ${label} (${range})`,
+  };
+}
+
+export function formatRemainingGameMinutes(minutes: number): string {
+  const safe = Math.max(0, Math.round(minutes));
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  if (h > 0 && m > 0) return `${h}j ${m}m`;
+  if (h > 0) return `${h} jam`;
+  return `${m} mnt`;
+}

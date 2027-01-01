@@ -14,6 +14,7 @@ import {
   formatShortDate,
   getCalendarInfo,
   getDaysUntilPayday,
+  getNextWeekShiftSummary,
 } from './systems/calendarSystem';
 import {
   ensureYearModifiers,
@@ -40,6 +41,7 @@ import {
 import { createDefaultTrinketState, DESK_TRINKETS } from './systems/deskTrinketSystem';
 import {
   clearSaveData,
+  createInitialPersonalRecords,
   createNewSave,
   DEFAULT_SETTINGS,
   loadSaveData,
@@ -179,6 +181,7 @@ import type {
   PassengerReview,
   PayslipData,
   ClosingBalanceRecord,
+  PersonalRecords,
   PhotoFilterId,
   PhotoSnapshot,
   QrisStatus,
@@ -245,8 +248,6 @@ import { StickyNoteModal } from './ui/StickyNoteModal';
 import { LockerModal } from './ui/LockerModal';
 import { OutdoorNoticeModal } from './ui/OutdoorNoticeModal';
 import { PhotoBoothOverlay } from './ui/PhotoBoothOverlay';
-import { RedeemCodeModal, type RedeemClaimOutcome } from './ui/RedeemCodeModal';
-import { validateRedeemCode } from './systems/redeemSystem';
 import { QuickGuideModal } from './ui/QuickGuideModal';
 import { StampBookModal } from './ui/StampBookModal';
 import { TransitionOverlay } from './ui/TransitionOverlay';
@@ -547,8 +548,8 @@ export default function App() {
   );
   const [outdoorNoticeOpen, setOutdoorNoticeOpen] = useState(false);
   const [photoBoothOpen, setPhotoBoothOpen] = useState(false);
-  const [redeemOpen, setRedeemOpen] = useState(false);
-  const [redeemedCodes, setRedeemedCodes] = useState<string[]>(
+  // Preserved passively for backward compatibility with saves that claimed vouchers/codes earlier
+  const [redeemedCodes] = useState<string[]>(
     initialLoaded?.redeemedCodes ?? [],
   );
   const [breakFoodVouchers, setBreakFoodVouchers] = useState<number>(
@@ -574,6 +575,13 @@ export default function App() {
   );
   const [staffName, setStaffName] = useState<string>(
     initialLoaded?.staffName ?? 'Petugas',
+  );
+  const [hasUsedFreeRename, setHasUsedFreeRename] = useState<boolean>(
+    Boolean(initialLoaded?.hasUsedFreeRename),
+  );
+  const [personalRecords, setPersonalRecords] = useState<PersonalRecords>(
+    initialLoaded?.personalRecords ??
+      createInitialPersonalRecords(initialLoaded?.personalBalance ?? 750000),
   );
   const [ownedTrinkets, setOwnedTrinkets] = useState<DeskTrinketId[]>(
     initialLoaded?.ownedTrinkets ?? [],
@@ -728,7 +736,6 @@ export default function App() {
     stickyNoteOpen ||
     lockerOpen ||
     outdoorNoticeOpen ||
-    redeemOpen ||
     quickGuideOpen ||
     stampBookOpen ||
     newGameModalOpen ||
@@ -900,6 +907,8 @@ export default function App() {
         redeemedCodes,
         breakFoodVouchers,
         deliveryVouchers,
+        hasUsedFreeRename,
+        personalRecords,
         ...overrides,
       };
       writeSaveData(data);
@@ -973,8 +982,24 @@ export default function App() {
       redeemedCodes,
       breakFoodVouchers,
       deliveryVouchers,
+      hasUsedFreeRename,
+      personalRecords,
     ],
   );
+
+  // Track highest personal balance automatically across salary, tips, and bonuses
+  useEffect(() => {
+    if (screen !== 'playing' && screen !== 'shift_summary') return;
+    if (personalBalance > personalRecords.highestPersonalBalance) {
+      const nextRec: PersonalRecords = {
+        ...personalRecords,
+        highestPersonalBalance: personalBalance,
+        highestBalanceDate: formatShortDate(calendar),
+      };
+      setPersonalRecords(nextRec);
+      persistCurrentSave({ personalRecords: nextRec });
+    }
+  }, [calendar, persistCurrentSave, personalBalance, personalRecords, screen]);
 
   const showFeedback = useCallback(
     (title: string, detail: string, tone: 'positive' | 'gentle' = 'positive') => {
@@ -1266,11 +1291,23 @@ export default function App() {
         ...prev,
         snacksEnjoyed: (prev.snacksEnjoyed ?? 0) + 1,
       }));
+      const isBaksoMie =
+        itemId === 'bakso_kuah' || itemId === 'mie_ayam' || itemId === 'mie_ayam_bakso';
+      const nextRecords = isBaksoMie
+        ? {
+            ...personalRecords,
+            totalBaksoMieBowls: personalRecords.totalBaksoMieBowls + 1,
+          }
+        : personalRecords;
+      if (isBaksoMie) {
+        setPersonalRecords(nextRecords);
+      }
       persistCurrentSave({
         personalBalance: nextPersonal,
         breakFoodVouchers: nextVouchers,
         mood: nextMood,
         mbankingTxns: nextTxns,
+        personalRecords: nextRecords,
       });
       setActiveFoodStall(null);
       carriedOutdoorFoodRef.current = {
@@ -1295,6 +1332,7 @@ export default function App() {
       mood,
       persistCurrentSave,
       personalBalance,
+      personalRecords,
       showFeedback,
     ],
   );
@@ -1332,6 +1370,7 @@ export default function App() {
         const currentOrder = st.activeOrder;
         setDraft((prev) =>
           buildSuggestedDraft(currentOrder, st.calendar.shift, {
+            pickSeats: true,
             keepIdVerified: true,
             currentDraft: prev,
           }),
@@ -1402,7 +1441,7 @@ export default function App() {
     setUvActive(false);
     autoFilledOrderIdRef.current = null;
     if ((st.settings.orderAssistMode ?? 'suggest') === 'auto') {
-      setDraft(buildSuggestedDraft(order, st.calendar.shift, { pickSeats: false }));
+      setDraft(buildSuggestedDraft(order, st.calendar.shift, { pickSeats: true }));
       autoFilledOrderIdRef.current = order.id;
     } else {
       const fresh = createInitialDraft(st.calendar.shift);
@@ -1693,6 +1732,28 @@ export default function App() {
     setIsResting(false);
     sceneRef.current?.setRestSignVisible(false);
 
+    const shiftDateLabel = formatShortDate(calendar);
+    const nextFinalRecords: PersonalRecords = {
+      ...personalRecords,
+      maxPassengersInShift:
+        shiftStats.passengersServed > personalRecords.maxPassengersInShift
+          ? shiftStats.passengersServed
+          : personalRecords.maxPassengersInShift,
+      maxPassengersDate:
+        shiftStats.passengersServed > personalRecords.maxPassengersInShift
+          ? shiftDateLabel
+          : personalRecords.maxPassengersDate,
+      highestPersonalBalance: Math.max(
+        personalRecords.highestPersonalBalance,
+        updatedPersonalBalance,
+      ),
+      highestBalanceDate:
+        updatedPersonalBalance > personalRecords.highestPersonalBalance
+          ? shiftDateLabel
+          : personalRecords.highestBalanceDate,
+      longestServiceDays: Math.max(personalRecords.longestServiceDays, nextTotalShifts),
+    };
+
     const nextSave: SaveData = {
       version: 8,
       year: nextDay.year,
@@ -1758,7 +1819,21 @@ export default function App() {
       collectedGreetingCards,
       windowBlindClosed,
       platformSafetyReports,
+      hasCompletedTutorial,
+      staffName,
+      ownedTrinkets,
+      activeTrinketId,
+      trinketState,
+      ownedLockerCollectibles,
+      equippedHelmetColor,
+      outdoorNoticeText,
+      redeemedCodes,
+      breakFoodVouchers,
+      deliveryVouchers,
+      hasUsedFreeRename,
+      personalRecords: nextFinalRecords,
     };
+    setPersonalRecords(nextFinalRecords);
     writeSaveData(nextSave);
     setSavedData(nextSave);
   }, [
@@ -3669,6 +3744,8 @@ export default function App() {
     setSavedData(fresh);
     setSettings(fresh.settings);
     setStaffName(fresh.staffName ?? 'Petugas');
+    setHasUsedFreeRename(false);
+    setPersonalRecords(fresh.personalRecords ?? createInitialPersonalRecords(fresh.personalBalance));
     setPersonalBalance(fresh.personalBalance);
     setTotalShiftsCompleted(0);
     setTotalAccuracySum(0);
@@ -3927,72 +4004,55 @@ export default function App() {
     );
   };
 
-  const handleRedeemCode = (rawCode: string): RedeemClaimOutcome => {
-    const check = validateRedeemCode(rawCode, redeemedCodes);
-    if (!check.ok) {
-      soundEngine.unlock();
-      soundEngine.playClick();
-      return { ok: false, message: check.message };
+  const handleRenameStaff = (rawName: string): { ok: boolean; message: string } => {
+    const cleanName = rawName.trim().replace(/\s+/g, ' ');
+    if (cleanName.length < 2) {
+      return { ok: false, message: 'Nama minimal 2 karakter.' };
     }
-    const { def } = check;
-    const reward = def.reward;
-    const bonusBalance = reward.personalBalance ?? 0;
-    const bonusFoodVoucher = reward.breakFoodVouchers ?? 0;
-    const bonusDeliveryVoucher = reward.deliveryVouchers ?? 0;
-    const trinketId = reward.trinketId;
-    const trinketAlreadyOwned = trinketId ? ownedTrinkets.includes(trinketId) : false;
-
-    const nextPersonal = personalBalance + bonusBalance;
-    const nextFoodVouchers = breakFoodVouchers + bonusFoodVoucher;
-    const nextDeliveryVouchers = deliveryVouchers + bonusDeliveryVoucher;
-    const nextRedeemed = [...redeemedCodes, def.code];
-    const nextOwnedTrinkets =
-      trinketId && !trinketAlreadyOwned ? [...ownedTrinkets, trinketId] : ownedTrinkets;
-    const nextActiveTrinket = trinketId && !activeTrinketId ? trinketId : activeTrinketId;
-    const nextTxns =
-      bonusBalance > 0
-        ? appendMBankingTxn(mbankingTxns, {
-            title: `Hadiah Kode Redeem`,
-            amount: bonusBalance,
-            kind: 'in',
-            dateLabel: formatShortDate(calendar),
-            category: 'redeem',
-          })
-        : mbankingTxns;
-
+    if (cleanName.length > 20) {
+      return { ok: false, message: 'Nama maksimal 20 karakter.' };
+    }
+    if (cleanName === staffName) {
+      return { ok: false, message: 'Nama masih sama dengan yang sekarang.' };
+    }
+    const RENAME_FEE = 100000;
+    const isFree = !hasUsedFreeRename;
+    if (!isFree && personalBalance < RENAME_FEE) {
+      return { ok: false, message: 'Uang pribadi belum cukup (butuh Rp100.000).' };
+    }
+    const nextPersonal = isFree ? personalBalance : personalBalance - RENAME_FEE;
+    const nextTxns = isFree
+      ? mbankingTxns
+      : appendMBankingTxn(mbankingTxns, {
+          title: `Ganti Nama Petugas: ${cleanName}`,
+          amount: RENAME_FEE,
+          kind: 'out',
+          dateLabel: formatShortDate(calendar),
+          category: 'tagihan',
+        });
+    setStaffName(cleanName);
+    setHasUsedFreeRename(true);
     setPersonalBalance(nextPersonal);
-    setBreakFoodVouchers(nextFoodVouchers);
-    setDeliveryVouchers(nextDeliveryVouchers);
-    setRedeemedCodes(nextRedeemed);
-    setOwnedTrinkets(nextOwnedTrinkets);
-    setActiveTrinketId(nextActiveTrinket);
     setMBankingTxns(nextTxns);
-    if (trinketId && nextActiveTrinket === trinketId && !activeTrinketId) {
-      sceneRef.current?.setEquippedTrinket(trinketId, trinketState, photoAlbum);
-    }
-
     persistCurrentSave({
+      staffName: cleanName,
+      hasUsedFreeRename: true,
       personalBalance: nextPersonal,
-      breakFoodVouchers: nextFoodVouchers,
-      deliveryVouchers: nextDeliveryVouchers,
-      redeemedCodes: nextRedeemed,
-      ownedTrinkets: nextOwnedTrinkets,
-      activeTrinketId: nextActiveTrinket,
       mbankingTxns: nextTxns,
     });
-
     soundEngine.unlock();
-    soundEngine.playSalaryChime();
+    soundEngine.playComplete();
     showFeedback(
-      `Kode ${def.code} Diklaim!`,
-      reward.summaryLabel,
+      'Nama Petugas Diperbarui',
+      isFree
+        ? `Sekarang bertugas sebagai ${cleanName} (ganti nama pertama gratis).`
+        : `Sekarang bertugas sebagai ${cleanName} (biaya Rp100.000).`,
     );
-
     return {
       ok: true,
-      message: 'Hadiah berhasil diklaim!',
-      def,
-      trinketAlreadyOwned,
+      message: isFree
+        ? `Berhasil! Nama diubah ke ${cleanName} (Gratis).`
+        : `Berhasil! Nama diubah ke ${cleanName} (-Rp100.000).`,
     };
   };
 
@@ -4050,6 +4110,8 @@ export default function App() {
     const freshMod = generateYearlyEventModifiers(1);
     setSavedData(null);
     setStaffName('Petugas');
+    setHasUsedFreeRename(false);
+    setPersonalRecords(createInitialPersonalRecords(750000));
     setYear(1);
     setDayOfYear(1);
     setBalance(250000);
@@ -4119,6 +4181,7 @@ export default function App() {
     ) {
       setDraft((prev) =>
         buildSuggestedDraft(activeOrder, calendar.shift, {
+          pickSeats: true,
           keepIdVerified: true,
           currentDraft: prev,
         }),
@@ -4203,6 +4266,11 @@ export default function App() {
     const importedTutDone = restored.hasCompletedTutorial ?? true;
     setHasCompletedTutorial(importedTutDone);
     setStaffName(restored.staffName ?? 'Petugas');
+    setHasUsedFreeRename(Boolean(restored.hasUsedFreeRename));
+    setPersonalRecords(
+      restored.personalRecords ??
+        createInitialPersonalRecords(restored.personalBalance),
+    );
     setTutorialStepIndex(importedTutDone ? null : 0);
     soundEngine.playComplete();
     showFeedback('Save Dipulihkan', `Tahun ${restored.year}, Hari ${restored.dayOfYear} aktif.`);
@@ -5106,6 +5174,24 @@ export default function App() {
         counterfeitMissedThisShift: (prev.counterfeitMissedThisShift ?? 0) + (counterfeitMissed ? 1 : 0),
         transactions: [...prev.transactions, record],
       }));
+      setPersonalRecords((prev) => {
+        const nextStreak =
+          record.accuracyPercent === 100 ? prev.currentAccuracyStreak + 1 : 0;
+        const nextBestStreak = Math.max(prev.bestAccuracyStreak, nextStreak);
+        const servedNow = shiftStats.passengersServed + 1;
+        const isNewShiftRecord = servedNow > prev.maxPassengersInShift;
+        const updated: PersonalRecords = {
+          ...prev,
+          currentAccuracyStreak: nextStreak,
+          bestAccuracyStreak: nextBestStreak,
+          maxPassengersInShift: isNewShiftRecord ? servedNow : prev.maxPassengersInShift,
+          maxPassengersDate: isNewShiftRecord
+            ? formatShortDate(calendar)
+            : prev.maxPassengersDate,
+        };
+        persistCurrentSave({ personalRecords: updated });
+        return updated;
+      });
     }
 
     const amountText =
@@ -5765,6 +5851,7 @@ export default function App() {
           lostFoundHistory={lostFoundHistory}
           currentDayOfYear={calendar.dayOfYear}
           currentYear={calendar.year}
+          personalRecords={personalRecords}
           onArchiveLostItem={handleArchiveLostItem}
           onClose={() => setJournalOpen(false)}
         />
@@ -5975,10 +6062,11 @@ export default function App() {
             soundEngine.playClick();
             setLegacyOpen(true);
           }}
-          onOpenRedeem={() => {
-            soundEngine.playClick();
-            setRedeemOpen(true);
-          }}
+          shift={calendar.shift}
+          currentMinutes={currentMinutes}
+          shiftEndMinutes={calendar.shiftEndMinutes}
+          breakUsedThisShift={breakUsedThisShift}
+          nextWeekShiftText={getNextWeekShiftSummary(calendar.year, calendar.dayOfYear).text}
           onQuickSnapshot={
             screen === 'playing'
               ? () => {
@@ -6117,25 +6205,17 @@ export default function App() {
           inGame={screen === 'playing'}
           onChange={handleUpdateSettings}
           onOpenGuide={() => setQuickGuideOpen(true)}
-          onOpenRedeem={() => {
-            soundEngine.playClick();
-            setRedeemOpen(true);
-          }}
           onReplayTutorial={handleReplayTutorial}
           onClose={() => setSettingsOpen(false)}
           onBackToMenu={handleBackToMenu}
           onExportSave={handleExportSave}
           onImportSave={handleImportSave}
+          staffName={staffName}
+          hasUsedFreeRename={hasUsedFreeRename}
+          personalBalance={personalBalance}
+          onRenameStaff={handleRenameStaff}
         />
       )}
-
-      {/* Kode Redeem Modal */}
-      <RedeemCodeModal
-        open={redeemOpen}
-        redeemedCodes={redeemedCodes}
-        onRedeem={handleRedeemCode}
-        onClose={() => setRedeemOpen(false)}
-      />
 
       {/* Smooth 0.3s Mode Fade Transition */}
       <TransitionOverlay visible={transitionOverlay.visible} label={transitionOverlay.label} />

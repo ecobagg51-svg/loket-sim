@@ -4,6 +4,7 @@ import type {
   GraphicsQualityMode,
   JournalStats,
   OrderAssistMode,
+  PersonalRecords,
   PhotoFilterId,
   RegularId,
   RegularRelation,
@@ -50,6 +51,19 @@ const VALID_RANKS: CareerRank[] = [
 ];
 
 const VALID_STATIONS: StationId[] = ['pinggiran', 'menengah', 'hub'];
+
+export function createInitialPersonalRecords(initialBalance = 750000): PersonalRecords {
+  return {
+    maxPassengersInShift: 0,
+    maxPassengersDate: '-',
+    highestPersonalBalance: Math.max(0, initialBalance),
+    highestBalanceDate: 'Awal Dinas',
+    totalBaksoMieBowls: 0,
+    bestAccuracyStreak: 0,
+    currentAccuracyStreak: 0,
+    longestServiceDays: 0,
+  };
+}
 
 export function createNewSave(
   settings: GameSettings = DEFAULT_SETTINGS,
@@ -130,6 +144,8 @@ export function createNewSave(
       polaroidPhotoIndex: 0,
     },
     outdoorSittingFood: null,
+    hasUsedFreeRename: false,
+    personalRecords: createInitialPersonalRecords(750000),
   };
 }
 
@@ -548,6 +564,49 @@ export function loadSaveData(): SaveData | null {
         typeof parsed.deliveryVouchers === 'number' && parsed.deliveryVouchers >= 0
           ? Math.floor(parsed.deliveryVouchers)
           : 0,
+      hasUsedFreeRename: Boolean(parsed.hasUsedFreeRename),
+      personalRecords: {
+        maxPassengersInShift:
+          typeof parsed.personalRecords?.maxPassengersInShift === 'number'
+            ? Math.max(0, Math.floor(parsed.personalRecords.maxPassengersInShift))
+            : 0,
+        maxPassengersDate:
+          typeof parsed.personalRecords?.maxPassengersDate === 'string' &&
+          parsed.personalRecords.maxPassengersDate.trim().length > 0
+            ? parsed.personalRecords.maxPassengersDate
+            : '-',
+        highestPersonalBalance:
+          typeof parsed.personalRecords?.highestPersonalBalance === 'number'
+            ? Math.max(0, Math.floor(parsed.personalRecords.highestPersonalBalance))
+            : typeof parsed.personalBalance === 'number'
+              ? Math.max(0, Math.floor(parsed.personalBalance))
+              : 750000,
+        highestBalanceDate:
+          typeof parsed.personalRecords?.highestBalanceDate === 'string' &&
+          parsed.personalRecords.highestBalanceDate.trim().length > 0
+            ? parsed.personalRecords.highestBalanceDate
+            : 'Awal Dinas',
+        totalBaksoMieBowls:
+          typeof parsed.personalRecords?.totalBaksoMieBowls === 'number'
+            ? Math.max(0, Math.floor(parsed.personalRecords.totalBaksoMieBowls))
+            : 0,
+        bestAccuracyStreak:
+          typeof parsed.personalRecords?.bestAccuracyStreak === 'number'
+            ? Math.max(0, Math.floor(parsed.personalRecords.bestAccuracyStreak))
+            : 0,
+        currentAccuracyStreak:
+          typeof parsed.personalRecords?.currentAccuracyStreak === 'number'
+            ? Math.max(0, Math.floor(parsed.personalRecords.currentAccuracyStreak))
+            : 0,
+        longestServiceDays: Math.max(
+          typeof parsed.personalRecords?.longestServiceDays === 'number'
+            ? Math.max(0, Math.floor(parsed.personalRecords.longestServiceDays))
+            : 0,
+          typeof parsed.totalShiftsCompleted === 'number'
+            ? Math.max(0, Math.floor(parsed.totalShiftsCompleted))
+            : 0,
+        ),
+      },
     };
   } catch {
     return null;

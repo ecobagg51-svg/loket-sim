@@ -6,8 +6,8 @@ import {
   Building2,
   CalendarDays,
   Camera,
+  Clock,
   Flame,
-  Gift,
   HelpCircle,
   Landmark,
   Medal,
@@ -26,8 +26,15 @@ import type {
   MBankingTxn,
   MonthlyBillsState,
   SavingsAccountState,
+  ShiftType,
   TextSizeMode,
 } from '../types/game';
+import {
+  formatRemainingGameMinutes,
+  formatShiftLabel,
+  formatShiftRange,
+} from '../systems/calendarSystem';
+import { getBreakSchedule } from '../systems/breakModeSystem';
 import type { DeliveryItemDef, GroupChatMessage } from '../systems/phoneAppsSystem';
 import { formatRupiah } from '../systems/ticketSystem';
 import { StaffChatApp } from './apps/StaffChatApp';
@@ -71,10 +78,14 @@ interface PhoneModalProps {
   collectedCardCount?: number;
   onOpenRushHour: () => void;
   onOpenLegacy: () => void;
-  onOpenRedeem?: () => void;
   onOpenGuide?: () => void;
   onQuickSnapshot?: () => void;
   onClose: () => void;
+  shift?: ShiftType;
+  currentMinutes?: number;
+  shiftEndMinutes?: number;
+  breakUsedThisShift?: boolean;
+  nextWeekShiftText?: string;
 }
 
 export function PhoneModal({
@@ -109,13 +120,27 @@ export function PhoneModal({
   collectedCardCount = 0,
   onOpenRushHour,
   onOpenLegacy,
-  onOpenRedeem,
   onOpenGuide,
   onQuickSnapshot,
   onClose,
+  shift = 'pagi',
+  currentMinutes = 6 * 60,
+  shiftEndMinutes = 13 * 60 + 30,
+  breakUsedThisShift = false,
+  nextWeekShiftText = 'Minggu depan: Shift Sore (13:30–21:00)',
 }: PhoneModalProps) {
   const [activeApp, setActiveApp] = useState<EmbeddedAppId>('home');
   const isLargeText = textSize === 'large';
+
+  const breakSched = getBreakSchedule(shift);
+  const minsToBreak = breakSched.startMinutes - currentMinutes;
+  const minsToEnd = Math.max(0, shiftEndMinutes - currentMinutes);
+  const countdownText =
+    !breakUsedThisShift && minsToBreak > 0
+      ? `Istirahat ${formatRemainingGameMinutes(minsToBreak)}`
+      : !breakUsedThisShift && currentMinutes < breakSched.endMinutes
+        ? 'Waktunya istirahat'
+        : `Pulang ${formatRemainingGameMinutes(minsToEnd)}`;
 
   const unreadChatCount = groupMessages.filter(
     (m) => m.options && groupReplies[m.id] === undefined,
@@ -213,17 +238,6 @@ export function PhoneModal({
       bg: 'bg-[#5c4c26] text-[#f7dca8]',
       onClick: onOpenLegacy,
     },
-    ...(onOpenRedeem
-      ? [
-          {
-            id: 'redeem',
-            label: 'Kode Redeem',
-            icon: Gift,
-            bg: 'bg-[#b35c3e] text-[#fff4e6]',
-            onClick: onOpenRedeem,
-          },
-        ]
-      : []),
   ];
 
   return (
@@ -304,7 +318,37 @@ export function PhoneModal({
             />
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
+            {/* Compact Shift Schedule & Next-Week Reminder Card */}
+            <div className="rounded-2xl border border-[#2b7352]/45 bg-[#162a22] px-3 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 shrink-0 text-[#e8c373]" />
+                  <span
+                    className={`truncate font-bold text-[#f4efe4] ${
+                      isLargeText ? 'text-xs' : 'text-[11px]'
+                    }`}
+                  >
+                    Shift {formatShiftLabel(shift)} · {formatShiftRange(shift)}
+                  </span>
+                </div>
+                <span
+                  className={`shrink-0 font-mono font-semibold tabular-nums text-[#9ce5bf] ${
+                    isLargeText ? 'text-[11px]' : 'text-[10px]'
+                  }`}
+                >
+                  {countdownText}
+                </span>
+              </div>
+              <p
+                className={`mt-0.5 truncate text-[#c7d5ce] ${
+                  isLargeText ? 'text-[11px]' : 'text-[10px]'
+                }`}
+              >
+                {nextWeekShiftText}
+              </p>
+            </div>
+
             {/* Compact Home Widget */}
             <div className="rounded-2xl border border-[#c58a2c]/30 bg-[#1a2e26] px-3.5 py-2.5">
               <div className="flex items-center justify-between gap-2">

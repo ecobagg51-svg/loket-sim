@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Download,
-  Gift,
   HelpCircle,
   Maximize2,
   Minimize2,
@@ -10,6 +9,7 @@ import {
   Smartphone,
   Sparkles,
   Upload,
+  UserPen,
   Volume2,
   VolumeX,
   X,
@@ -36,10 +36,13 @@ interface SettingsModalProps {
   onClose: () => void;
   onBackToMenu: () => void;
   onOpenGuide?: () => void;
-  onOpenRedeem?: () => void;
   onReplayTutorial?: () => void;
   onExportSave?: () => void;
   onImportSave?: (data: SaveData) => void;
+  staffName?: string;
+  hasUsedFreeRename?: boolean;
+  personalBalance?: number;
+  onRenameStaff?: (newName: string) => { ok: boolean; message: string };
 }
 
 const DURATION_OPTIONS: Array<{ value: ShiftDurationMinutes; label: string; desc: string }> = [
@@ -81,10 +84,13 @@ export function SettingsModal({
   onClose,
   onBackToMenu,
   onOpenGuide,
-  onOpenRedeem,
   onReplayTutorial,
   onExportSave,
   onImportSave,
+  staffName = 'Petugas',
+  hasUsedFreeRename = false,
+  personalBalance = 0,
+  onRenameStaff,
 }: SettingsModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -93,8 +99,60 @@ export function SettingsModal({
   const [fullscreen, setFullscreen] = useState<boolean>(() => isFullscreenActive());
   const [fsNotice, setFsNotice] = useState<string | null>(null);
   const [showIosGuide, setShowIosGuide] = useState(false);
+  const [renameInput, setRenameInput] = useState(staffName);
+  const [renameConfirmOpen, setRenameConfirmOpen] = useState(false);
+  const [renameFeedback, setRenameFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
   const { canPromptInstall, isStandalone, isIosSafari, promptInstall } = usePWAInstall();
   const fsSupported = isFullscreenSupported();
+
+  useEffect(() => {
+    setRenameInput(staffName);
+  }, [staffName]);
+
+  const RENAME_FEE = 100000;
+  const normalizedRename = renameInput.trim().replace(/\s+/g, ' ');
+
+  const handleRenameAttempt = () => {
+    setRenameFeedback(null);
+    if (normalizedRename.length < 2) {
+      setRenameFeedback({ ok: false, message: 'Nama minimal 2 karakter.' });
+      return;
+    }
+    if (normalizedRename.length > 20) {
+      setRenameFeedback({ ok: false, message: 'Nama maksimal 20 karakter.' });
+      return;
+    }
+    if (normalizedRename === staffName) {
+      setRenameFeedback({ ok: false, message: 'Nama masih sama dengan yang sekarang.' });
+      return;
+    }
+    if (hasUsedFreeRename && personalBalance < RENAME_FEE) {
+      setRenameFeedback({
+        ok: false,
+        message: 'Uang pribadi belum cukup (butuh Rp100.000).',
+      });
+      return;
+    }
+    if (hasUsedFreeRename) {
+      setRenameConfirmOpen(true);
+      return;
+    }
+    const res = onRenameStaff?.(normalizedRename);
+    if (res) {
+      setRenameFeedback(res);
+    }
+  };
+
+  const handleRenameConfirmPaid = () => {
+    setRenameConfirmOpen(false);
+    const res = onRenameStaff?.(normalizedRename);
+    if (res) {
+      setRenameFeedback(res);
+    }
+  };
 
   useEffect(() => {
     return subscribeFullscreenChange(setFullscreen);
@@ -560,22 +618,86 @@ export function SettingsModal({
             </div>
           )}
 
-          {onOpenRedeem && (
-            <div className="flex items-center justify-between gap-2 border-t border-[#1e332b]/12 pt-4">
-              <div>
-                <p className="text-xs font-semibold text-[#3c4d45]">Kode Redeem</p>
-                <p className="text-[11px] text-[#5b6a63]">
-                  Tukar kode hadiah resmi (1× per simpanan).
-                </p>
+          {inGame && onRenameStaff && (
+            <div className="border-t border-[#1e332b]/12 pt-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="settings-rename-input"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-[#3c4d45]"
+                >
+                  <UserPen className="h-3.5 w-3.5 text-[#2b7352]" />
+                  <span>Ganti Nama Petugas</span>
+                </label>
+                <span
+                  className={`text-[10px] font-bold ${
+                    hasUsedFreeRename ? 'text-[#8a5520]' : 'text-[#2b7352]'
+                  }`}
+                >
+                  {hasUsedFreeRename ? 'Biaya Rp100.000' : 'Gratis 1×'}
+                </span>
               </div>
-              <button
-                type="button"
-                onClick={onOpenRedeem}
-                className="flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-[#c58a2c]/45 bg-[#fbf1da] px-3 text-xs font-semibold text-[#5d3f0d] hover:bg-[#f5e4be] whitespace-nowrap"
-              >
-                <Gift className="h-3.5 w-3.5 text-[#b85c3e]" />
-                <span>Tukar Kode</span>
-              </button>
+              <div className="flex gap-2">
+                <input
+                  id="settings-rename-input"
+                  type="text"
+                  maxLength={20}
+                  value={renameInput}
+                  onChange={(e) => {
+                    setRenameInput(e.target.value);
+                    setRenameFeedback(null);
+                    setRenameConfirmOpen(false);
+                  }}
+                  placeholder="Nama baru (2–20 karakter)"
+                  className="min-h-[38px] min-w-0 flex-1 rounded-xl border border-[#1e332b]/20 bg-[#fffaf0] px-3 text-xs font-semibold text-[#182620] placeholder:text-[#7c8982] focus:border-[#2b7352] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleRenameAttempt}
+                  className="min-h-[38px] shrink-0 rounded-xl bg-[#1e332b] px-3 text-xs font-semibold text-[#e8c373] hover:bg-[#2a473c] whitespace-nowrap"
+                >
+                  Simpan
+                </button>
+              </div>
+              <p className="text-[11px] leading-snug text-[#5b6a63]">
+                {hasUsedFreeRename
+                  ? 'Jatah gratis sudah dipakai. Perubahan berikutnya dipotong Rp100.000 dari M-Banking.'
+                  : 'Kesempatan ganti nama pertama gratis (Rp0), selanjutnya Rp100.000.'}
+              </p>
+              {renameConfirmOpen && (
+                <div className="rounded-xl border border-[#c58a2c]/55 bg-[#fbf3e1] p-2.5 text-[11px] text-[#593c0f]">
+                  <p className="font-semibold">
+                    Ubah nama menjadi <strong>{normalizedRename}</strong> dengan biaya{' '}
+                    <strong>Rp100.000</strong> dari M-Banking?
+                  </p>
+                  <div className="mt-2 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setRenameConfirmOpen(false)}
+                      className="min-h-[30px] rounded-lg border border-[#593c0f]/25 px-2.5 font-semibold"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRenameConfirmPaid}
+                      className="min-h-[30px] rounded-lg bg-[#2b7352] px-2.5 font-semibold text-[#f7f2e8]"
+                    >
+                      Ya, Bayar Rp100.000
+                    </button>
+                  </div>
+                </div>
+              )}
+              {renameFeedback && (
+                <p
+                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
+                    renameFeedback.ok
+                      ? 'bg-[#e6f0eb] text-[#2b7352]'
+                      : 'bg-[#f7ebe6] text-[#8a3c27]'
+                  }`}
+                >
+                  {renameFeedback.message}
+                </p>
+              )}
             </div>
           )}
 
