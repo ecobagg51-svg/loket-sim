@@ -7,6 +7,7 @@ import {
   CalendarDays,
   Camera,
   Flame,
+  Gift,
   HelpCircle,
   Landmark,
   Medal,
@@ -54,10 +55,11 @@ interface PhoneModalProps {
   monthlyBills: MonthlyBillsState;
   mbankingTxns: MBankingTxn[];
   activeDelivery: ActiveDeliveryState | null;
+  deliveryVouchers?: number;
   onReplyGroupChat: (messageId: string, optionIndex: number) => void;
   onPayBill: (billId: string) => void;
   onDepositSavings: (amount: number) => void;
-  onOrderDelivery: (item: DeliveryItemDef) => void;
+  onOrderDelivery: (item: DeliveryItemDef, useVoucher?: boolean) => void;
   // Existing apps
   onOpenShop: () => void;
   onOpenCalendar: () => void;
@@ -69,6 +71,7 @@ interface PhoneModalProps {
   collectedCardCount?: number;
   onOpenRushHour: () => void;
   onOpenLegacy: () => void;
+  onOpenRedeem?: () => void;
   onOpenGuide?: () => void;
   onQuickSnapshot?: () => void;
   onClose: () => void;
@@ -91,6 +94,7 @@ export function PhoneModal({
   monthlyBills,
   mbankingTxns,
   activeDelivery,
+  deliveryVouchers = 0,
   onReplyGroupChat,
   onPayBill,
   onDepositSavings,
@@ -105,6 +109,7 @@ export function PhoneModal({
   collectedCardCount = 0,
   onOpenRushHour,
   onOpenLegacy,
+  onOpenRedeem,
   onOpenGuide,
   onQuickSnapshot,
   onClose,
@@ -208,6 +213,17 @@ export function PhoneModal({
       bg: 'bg-[#5c4c26] text-[#f7dca8]',
       onClick: onOpenLegacy,
     },
+    ...(onOpenRedeem
+      ? [
+          {
+            id: 'redeem',
+            label: 'Kode Redeem',
+            icon: Gift,
+            bg: 'bg-[#b35c3e] text-[#fff4e6]',
+            onClick: onOpenRedeem,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -279,6 +295,7 @@ export function PhoneModal({
           <div className="min-h-0 flex-1 overflow-hidden">
             <DeliveryApp
               personalBalance={personalBalance}
+              deliveryVouchers={deliveryVouchers}
               baseSalary={baseSalary}
               daysUntilPayday={daysUntilPayday}
               activeDelivery={activeDelivery}

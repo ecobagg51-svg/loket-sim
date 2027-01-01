@@ -1,3 +1,4 @@
+import { Ticket } from 'lucide-react';
 import { getMenuForStall, getStallTitle } from '../systems/breakModeSystem';
 import { formatRupiah } from '../systems/ticketSystem';
 import type { FoodItemId, FoodStallId, StationId, WeatherType } from '../types/game';
@@ -7,19 +8,21 @@ import { PersonalBalanceAlert } from './PersonalBalanceAlert';
 interface FoodStallModalProps {
   stall: FoodStallId;
   personalBalance: number;
+  breakFoodVouchers?: number;
   baseSalary?: number;
   daysUntilPayday?: number;
   mood: number;
   weather?: WeatherType;
   hour?: number;
   stationId?: StationId;
-  onBuyFood: (itemId: FoodItemId) => void;
+  onBuyFood: (itemId: FoodItemId, useVoucher?: boolean) => void;
   onClose: () => void;
 }
 
 export function FoodStallModal({
   stall,
   personalBalance,
+  breakFoodVouchers = 0,
   baseSalary = 2500000,
   daysUntilPayday = 15,
   mood,
@@ -35,6 +38,7 @@ export function FoodStallModal({
     (min, i) => (min === undefined || i.price < min ? i.price : min),
     undefined,
   );
+  const hasVoucher = breakFoodVouchers > 0;
 
   return (
     <div
@@ -66,12 +70,22 @@ export function FoodStallModal({
             personalBalance={personalBalance}
             baseSalary={baseSalary}
             daysUntilPayday={daysUntilPayday}
-            minItemPrice={cheapest}
+            minItemPrice={hasVoucher ? 0 : cheapest}
             compact
           />
-          <div className="flex items-center justify-end text-[11px]">
-            <span className="text-[#5e6b64]">Energi/Mood:&nbsp;</span>
-            <span className="font-bold text-[#276749]">{Math.round(mood)}%</span>
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            {hasVoucher ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#2b7352] px-2.5 py-0.5 text-[10px] font-bold text-[#f4efe4]">
+                <Ticket className="h-3 w-3" />
+                Voucher: {breakFoodVouchers}
+              </span>
+            ) : (
+              <span />
+            )}
+            <div>
+              <span className="text-[#5e6b64]">Energi/Mood:&nbsp;</span>
+              <span className="font-bold text-[#276749]">{Math.round(mood)}%</span>
+            </div>
           </div>
         </div>
 
@@ -81,37 +95,52 @@ export function FoodStallModal({
             return (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-2.5 rounded-xl border border-[#d6cab2] bg-[#efe6d4] p-2.5"
+                className="flex flex-col gap-2 rounded-xl border border-[#d6cab2] bg-[#efe6d4] p-2.5"
               >
-                <FoodIcon id={item.id} className="h-12 w-12" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                    <span className="text-sm font-bold leading-tight text-[#15241e]">{item.name}</span>
-                    <span className="font-mono text-[11px] font-bold text-[#1e332b]">
-                      {formatRupiah(item.price)}
-                    </span>
+                <div className="flex items-center justify-between gap-2.5">
+                  <FoodIcon id={item.id} className="h-12 w-12" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <span className="text-sm font-bold leading-tight text-[#15241e]">
+                        {item.name}
+                      </span>
+                      <span className="font-mono text-[11px] font-bold text-[#1e332b]">
+                        {formatRupiah(item.price)}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-snug text-[#46544c]">
+                      {item.description}
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-x-2 text-[10px] font-semibold">
+                      <span className="text-[#1f5c3e]">+Energi {item.energyBoost}%</span>
+                      <span aria-hidden="true" className="text-[#8a8376]">·</span>
+                      <span className="text-[#7c500d]">+Mood {item.moodBoost}%</span>
+                    </div>
                   </div>
-                  <p className="mt-0.5 text-[11px] leading-snug text-[#46544c]">
-                    {item.description}
-                  </p>
-                  <div className="mt-1 flex flex-wrap gap-x-2 text-[10px] font-semibold">
-                    <span className="text-[#1f5c3e]">+Energi {item.energyBoost}%</span>
-                    <span aria-hidden="true" className="text-[#8a8376]">·</span>
-                    <span className="text-[#7c500d]">+Mood {item.moodBoost}%</span>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={!affordable}
+                    onClick={() => onBuyFood(item.id, false)}
+                    className={`min-h-[42px] shrink-0 rounded-xl px-3 text-xs font-bold shadow active:scale-95 ${
+                      affordable
+                        ? 'bg-[#c58a2c] text-[#15241e]'
+                        : 'cursor-not-allowed bg-[#cfc6b4] text-[#7a7365]'
+                    }`}
+                  >
+                    {affordable ? (item.isDrink ? 'Minum' : 'Makan') : 'Kurang'}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  disabled={!affordable}
-                  onClick={() => onBuyFood(item.id)}
-                  className={`min-h-[42px] shrink-0 rounded-xl px-3 text-xs font-bold shadow active:scale-95 ${
-                    affordable
-                      ? 'bg-[#c58a2c] text-[#15241e]'
-                      : 'cursor-not-allowed bg-[#cfc6b4] text-[#7a7365]'
-                  }`}
-                >
-                  {affordable ? (item.isDrink ? 'Minum' : 'Makan') : 'Kurang'}
-                </button>
+
+                {hasVoucher && (
+                  <button
+                    type="button"
+                    onClick={() => onBuyFood(item.id, true)}
+                    className="flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#2b7352] px-3 text-[11px] font-bold text-[#f4efe4] shadow-sm hover:bg-[#338761] active:scale-[0.98]"
+                  >
+                    <Ticket className="h-3.5 w-3.5" />
+                    <span>Pakai Voucher (Gratis)</span>
+                  </button>
+                )}
               </div>
             );
           })}

@@ -535,6 +535,19 @@ export function loadSaveData(): SaveData | null {
         typeof parsed.outdoorNoticeText === 'string' && parsed.outdoorNoticeText.trim().length > 0
           ? parsed.outdoorNoticeText.trim().slice(0, 60)
           : 'Kerja Santai Tetap Teliti',
+      redeemedCodes: Array.isArray(parsed.redeemedCodes)
+        ? parsed.redeemedCodes
+            .filter((x): x is string => typeof x === 'string')
+            .map((x) => x.trim().toUpperCase())
+        : [],
+      breakFoodVouchers:
+        typeof parsed.breakFoodVouchers === 'number' && parsed.breakFoodVouchers >= 0
+          ? Math.floor(parsed.breakFoodVouchers)
+          : 0,
+      deliveryVouchers:
+        typeof parsed.deliveryVouchers === 'number' && parsed.deliveryVouchers >= 0
+          ? Math.floor(parsed.deliveryVouchers)
+          : 0,
     };
   } catch {
     return null;

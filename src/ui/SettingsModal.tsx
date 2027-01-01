@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Download,
+  Gift,
   HelpCircle,
   Maximize2,
   Minimize2,
@@ -35,6 +36,7 @@ interface SettingsModalProps {
   onClose: () => void;
   onBackToMenu: () => void;
   onOpenGuide?: () => void;
+  onOpenRedeem?: () => void;
   onReplayTutorial?: () => void;
   onExportSave?: () => void;
   onImportSave?: (data: SaveData) => void;
@@ -79,6 +81,7 @@ export function SettingsModal({
   onClose,
   onBackToMenu,
   onOpenGuide,
+  onOpenRedeem,
   onReplayTutorial,
   onExportSave,
   onImportSave,
@@ -554,6 +557,25 @@ export function SettingsModal({
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {onOpenRedeem && (
+            <div className="flex items-center justify-between gap-2 border-t border-[#1e332b]/12 pt-4">
+              <div>
+                <p className="text-xs font-semibold text-[#3c4d45]">Kode Redeem</p>
+                <p className="text-[11px] text-[#5b6a63]">
+                  Tukar kode hadiah resmi (1× per simpanan).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenRedeem}
+                className="flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-[#c58a2c]/45 bg-[#fbf1da] px-3 text-xs font-semibold text-[#5d3f0d] hover:bg-[#f5e4be] whitespace-nowrap"
+              >
+                <Gift className="h-3.5 w-3.5 text-[#b85c3e]" />
+                <span>Tukar Kode</span>
+              </button>
             </div>
           )}
 

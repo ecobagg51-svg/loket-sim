@@ -348,7 +348,8 @@ export type ExpenseCategory =
   | 'dekorasi'
   | 'tagihan'
   | 'tabungan'
-  | 'gaji';
+  | 'gaji'
+  | 'redeem';
 
 export interface MBankingTxn {
   id: string;
@@ -1001,6 +1002,10 @@ export interface SaveData {
   ownedLockerCollectibles?: string[];
   equippedHelmetColor?: string | null;
   outdoorNoticeText?: string;
+  // Redeem code & voucher fields (backward compatible)
+  redeemedCodes?: string[];
+  breakFoodVouchers?: number;
+  deliveryVouchers?: number;
 }
 
 export interface FeedbackMessage {

@@ -245,6 +245,8 @@ import { StickyNoteModal } from './ui/StickyNoteModal';
 import { LockerModal } from './ui/LockerModal';
 import { OutdoorNoticeModal } from './ui/OutdoorNoticeModal';
 import { PhotoBoothOverlay } from './ui/PhotoBoothOverlay';
+import { RedeemCodeModal, type RedeemClaimOutcome } from './ui/RedeemCodeModal';
+import { validateRedeemCode } from './systems/redeemSystem';
 import { QuickGuideModal } from './ui/QuickGuideModal';
 import { StampBookModal } from './ui/StampBookModal';
 import { TransitionOverlay } from './ui/TransitionOverlay';
@@ -545,6 +547,16 @@ export default function App() {
   );
   const [outdoorNoticeOpen, setOutdoorNoticeOpen] = useState(false);
   const [photoBoothOpen, setPhotoBoothOpen] = useState(false);
+  const [redeemOpen, setRedeemOpen] = useState(false);
+  const [redeemedCodes, setRedeemedCodes] = useState<string[]>(
+    initialLoaded?.redeemedCodes ?? [],
+  );
+  const [breakFoodVouchers, setBreakFoodVouchers] = useState<number>(
+    initialLoaded?.breakFoodVouchers ?? 0,
+  );
+  const [deliveryVouchers, setDeliveryVouchers] = useState<number>(
+    initialLoaded?.deliveryVouchers ?? 0,
+  );
   const [quickGuideOpen, setQuickGuideOpen] = useState(false);
   const [stampBookOpen, setStampBookOpen] = useState(false);
   const [hudHidden, setHudHidden] = useState(false);
@@ -716,6 +728,7 @@ export default function App() {
     stickyNoteOpen ||
     lockerOpen ||
     outdoorNoticeOpen ||
+    redeemOpen ||
     quickGuideOpen ||
     stampBookOpen ||
     newGameModalOpen ||
@@ -884,6 +897,9 @@ export default function App() {
         ownedLockerCollectibles,
         equippedHelmetColor,
         outdoorNoticeText,
+        redeemedCodes,
+        breakFoodVouchers,
+        deliveryVouchers,
         ...overrides,
       };
       writeSaveData(data);
@@ -954,6 +970,9 @@ export default function App() {
       ownedLockerCollectibles,
       equippedHelmetColor,
       outdoorNoticeText,
+      redeemedCodes,
+      breakFoodVouchers,
+      deliveryVouchers,
     ],
   );
 
@@ -1206,10 +1225,11 @@ export default function App() {
   );
 
   const handleBuyFood = useCallback(
-    (itemId: FoodItemId) => {
+    (itemId: FoodItemId, useVoucher = false) => {
       const item = getFoodItemById(itemId);
       if (!item) return;
-      if (personalBalance < item.price) {
+      const payingWithVoucher = useVoucher && breakFoodVouchers > 0;
+      if (!payingWithVoucher && personalBalance < item.price) {
         showFeedback(
           'Saldo Pribadi Kurang',
           `Butuh ${formatRupiah(item.price)} untuk membeli ${item.name}.`,
@@ -1223,17 +1243,23 @@ export default function App() {
       } else {
         soundEngine.playSnackCrunch();
       }
-      const nextPersonal = personalBalance - item.price;
+      const nextPersonal = payingWithVoucher ? personalBalance : personalBalance - item.price;
+      const nextVouchers = payingWithVoucher
+        ? Math.max(0, breakFoodVouchers - 1)
+        : breakFoodVouchers;
       const boost = Math.round(item.energyBoost * 0.6 + item.moodBoost * 0.4);
       const nextMood = clampMood(mood + boost);
-      const nextTxns = appendMBankingTxn(mbankingTxns, {
-        title: `Jajan: ${item.name}`,
-        amount: item.price,
-        kind: 'out',
-        dateLabel: formatShortDate(calendar),
-        category: 'jajan',
-      });
+      const nextTxns = payingWithVoucher
+        ? mbankingTxns
+        : appendMBankingTxn(mbankingTxns, {
+            title: `Jajan: ${item.name}`,
+            amount: item.price,
+            kind: 'out',
+            dateLabel: formatShortDate(calendar),
+            category: 'jajan',
+          });
       setPersonalBalance(nextPersonal);
+      setBreakFoodVouchers(nextVouchers);
       setMood(nextMood);
       setMBankingTxns(nextTxns);
       setJournalStats((prev) => ({
@@ -1242,6 +1268,7 @@ export default function App() {
       }));
       persistCurrentSave({
         personalBalance: nextPersonal,
+        breakFoodVouchers: nextVouchers,
         mood: nextMood,
         mbankingTxns: nextTxns,
       });
@@ -1256,10 +1283,20 @@ export default function App() {
       }
       showFeedback(
         item.isDrink ? `Segar! ${item.name}` : `Nikmat! ${item.name}`,
-        `Energi +${item.energyBoost}% · Mood +${item.moodBoost}% (${formatRupiah(item.price)})`,
+        payingWithVoucher
+          ? `Gratis pakai voucher (sisa ${nextVouchers}) · Energi +${item.energyBoost}% · Mood +${item.moodBoost}%`
+          : `Energi +${item.energyBoost}% · Mood +${item.moodBoost}% (${formatRupiah(item.price)})`,
       );
     },
-    [calendar, mbankingTxns, mood, persistCurrentSave, personalBalance, showFeedback],
+    [
+      breakFoodVouchers,
+      calendar,
+      mbankingTxns,
+      mood,
+      persistCurrentSave,
+      personalBalance,
+      showFeedback,
+    ],
   );
 
   const handleCrosswordSolved = useCallback(
@@ -3845,23 +3882,30 @@ export default function App() {
     );
   };
 
-  const handleOrderDelivery = (item: DeliveryItemDef) => {
+  const handleOrderDelivery = (item: DeliveryItemDef, useVoucher = false) => {
     if (activeDelivery) return;
-    if (personalBalance < item.price) {
+    const payingWithVoucher = useVoucher && deliveryVouchers > 0;
+    if (!payingWithVoucher && personalBalance < item.price) {
       showFeedback('Saldo Kurang', `Butuh ${formatRupiah(item.price)} untuk memesan ${item.name}.`, 'gentle');
       return;
     }
     soundEngine.unlock();
     soundEngine.playQrisPaid();
-    const nextPersonal = personalBalance - item.price;
-    const nextTxns = appendMBankingTxn(mbankingTxns, {
-      title: `Antar: ${item.name}`,
-      amount: item.price,
-      kind: 'out',
-      dateLabel: formatShortDate(calendar),
-      category: 'delivery',
-    });
+    const nextPersonal = payingWithVoucher ? personalBalance : personalBalance - item.price;
+    const nextVouchers = payingWithVoucher
+      ? Math.max(0, deliveryVouchers - 1)
+      : deliveryVouchers;
+    const nextTxns = payingWithVoucher
+      ? mbankingTxns
+      : appendMBankingTxn(mbankingTxns, {
+          title: `Antar: ${item.name}`,
+          amount: item.price,
+          kind: 'out',
+          dateLabel: formatShortDate(calendar),
+          category: 'delivery',
+        });
     setPersonalBalance(nextPersonal);
+    setDeliveryVouchers(nextVouchers);
     setMBankingTxns(nextTxns);
     setActiveDelivery({
       itemName: item.name,
@@ -3870,8 +3914,86 @@ export default function App() {
       remainingSec: item.etaSeconds,
       totalSec: item.etaSeconds,
     });
-    persistCurrentSave({ personalBalance: nextPersonal, mbankingTxns: nextTxns });
-    showFeedback('Pesanan Dikonfirmasi', `Kurir sedang mengantar ${item.name} (~${item.etaSeconds} dtk).`);
+    persistCurrentSave({
+      personalBalance: nextPersonal,
+      deliveryVouchers: nextVouchers,
+      mbankingTxns: nextTxns,
+    });
+    showFeedback(
+      'Pesanan Dikonfirmasi',
+      payingWithVoucher
+        ? `Gratis pakai voucher (sisa ${nextVouchers}) — kurir mengantar ${item.name} (~${item.etaSeconds} dtk).`
+        : `Kurir sedang mengantar ${item.name} (~${item.etaSeconds} dtk).`,
+    );
+  };
+
+  const handleRedeemCode = (rawCode: string): RedeemClaimOutcome => {
+    const check = validateRedeemCode(rawCode, redeemedCodes);
+    if (!check.ok) {
+      soundEngine.unlock();
+      soundEngine.playClick();
+      return { ok: false, message: check.message };
+    }
+    const { def } = check;
+    const reward = def.reward;
+    const bonusBalance = reward.personalBalance ?? 0;
+    const bonusFoodVoucher = reward.breakFoodVouchers ?? 0;
+    const bonusDeliveryVoucher = reward.deliveryVouchers ?? 0;
+    const trinketId = reward.trinketId;
+    const trinketAlreadyOwned = trinketId ? ownedTrinkets.includes(trinketId) : false;
+
+    const nextPersonal = personalBalance + bonusBalance;
+    const nextFoodVouchers = breakFoodVouchers + bonusFoodVoucher;
+    const nextDeliveryVouchers = deliveryVouchers + bonusDeliveryVoucher;
+    const nextRedeemed = [...redeemedCodes, def.code];
+    const nextOwnedTrinkets =
+      trinketId && !trinketAlreadyOwned ? [...ownedTrinkets, trinketId] : ownedTrinkets;
+    const nextActiveTrinket = trinketId && !activeTrinketId ? trinketId : activeTrinketId;
+    const nextTxns =
+      bonusBalance > 0
+        ? appendMBankingTxn(mbankingTxns, {
+            title: `Hadiah Kode Redeem`,
+            amount: bonusBalance,
+            kind: 'in',
+            dateLabel: formatShortDate(calendar),
+            category: 'redeem',
+          })
+        : mbankingTxns;
+
+    setPersonalBalance(nextPersonal);
+    setBreakFoodVouchers(nextFoodVouchers);
+    setDeliveryVouchers(nextDeliveryVouchers);
+    setRedeemedCodes(nextRedeemed);
+    setOwnedTrinkets(nextOwnedTrinkets);
+    setActiveTrinketId(nextActiveTrinket);
+    setMBankingTxns(nextTxns);
+    if (trinketId && nextActiveTrinket === trinketId && !activeTrinketId) {
+      sceneRef.current?.setEquippedTrinket(trinketId, trinketState, photoAlbum);
+    }
+
+    persistCurrentSave({
+      personalBalance: nextPersonal,
+      breakFoodVouchers: nextFoodVouchers,
+      deliveryVouchers: nextDeliveryVouchers,
+      redeemedCodes: nextRedeemed,
+      ownedTrinkets: nextOwnedTrinkets,
+      activeTrinketId: nextActiveTrinket,
+      mbankingTxns: nextTxns,
+    });
+
+    soundEngine.unlock();
+    soundEngine.playSalaryChime();
+    showFeedback(
+      `Kode ${def.code} Diklaim!`,
+      reward.summaryLabel,
+    );
+
+    return {
+      ok: true,
+      message: 'Hadiah berhasil diklaim!',
+      def,
+      trinketAlreadyOwned,
+    };
   };
 
   const recordToneChoice = useCallback(
@@ -5811,6 +5933,7 @@ export default function App() {
           monthlyBills={activeMonthlyBills}
           mbankingTxns={mbankingTxns}
           activeDelivery={activeDelivery}
+          deliveryVouchers={deliveryVouchers}
           onReplyGroupChat={handleReplyGroupChat}
           onPayBill={handlePayBill}
           onDepositSavings={handleDepositSavings}
@@ -5851,6 +5974,10 @@ export default function App() {
           onOpenLegacy={() => {
             soundEngine.playClick();
             setLegacyOpen(true);
+          }}
+          onOpenRedeem={() => {
+            soundEngine.playClick();
+            setRedeemOpen(true);
           }}
           onQuickSnapshot={
             screen === 'playing'
@@ -5896,6 +6023,7 @@ export default function App() {
         <FoodStallModal
           stall={activeFoodStall}
           personalBalance={personalBalance}
+          breakFoodVouchers={breakFoodVouchers}
           baseSalary={getRankConfig(careerRank).baseSalary}
           daysUntilPayday={getDaysUntilPayday(calendar)}
           mood={mood}
@@ -5989,6 +6117,10 @@ export default function App() {
           inGame={screen === 'playing'}
           onChange={handleUpdateSettings}
           onOpenGuide={() => setQuickGuideOpen(true)}
+          onOpenRedeem={() => {
+            soundEngine.playClick();
+            setRedeemOpen(true);
+          }}
           onReplayTutorial={handleReplayTutorial}
           onClose={() => setSettingsOpen(false)}
           onBackToMenu={handleBackToMenu}
@@ -5996,6 +6128,14 @@ export default function App() {
           onImportSave={handleImportSave}
         />
       )}
+
+      {/* Kode Redeem Modal */}
+      <RedeemCodeModal
+        open={redeemOpen}
+        redeemedCodes={redeemedCodes}
+        onRedeem={handleRedeemCode}
+        onClose={() => setRedeemOpen(false)}
+      />
 
       {/* Smooth 0.3s Mode Fade Transition */}
       <TransitionOverlay visible={transitionOverlay.visible} label={transitionOverlay.label} />

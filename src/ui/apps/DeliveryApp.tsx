@@ -1,4 +1,4 @@
-import { Bike, X } from 'lucide-react';
+import { Bike, Ticket, X } from 'lucide-react';
 import { DELIVERY_MENU, type DeliveryItemDef } from '../../systems/phoneAppsSystem';
 import { formatRupiah } from '../../systems/ticketSystem';
 import { FoodIcon } from '../FoodIcons';
@@ -12,15 +12,17 @@ export interface ActiveDeliveryState {
 
 interface DeliveryAppProps {
   personalBalance: number;
+  deliveryVouchers?: number;
   baseSalary?: number;
   daysUntilPayday?: number;
   activeDelivery: ActiveDeliveryState | null;
-  onOrder: (item: DeliveryItemDef) => void;
+  onOrder: (item: DeliveryItemDef, useVoucher?: boolean) => void;
   onBack: () => void;
 }
 
 export function DeliveryApp({
   personalBalance,
+  deliveryVouchers = 0,
   baseSalary = 2500000,
   daysUntilPayday = 15,
   activeDelivery,
@@ -31,6 +33,7 @@ export function DeliveryApp({
     (min, item) => (item.price < min ? item.price : min),
     DELIVERY_MENU[0]?.price ?? 0,
   );
+  const hasVoucher = deliveryVouchers > 0;
 
   return (
     <div className="flex h-full flex-col bg-[#f4efe4] text-[#182620]">
@@ -57,11 +60,21 @@ export function DeliveryApp({
       </div>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+        {hasVoucher && (
+          <div className="flex items-center justify-between rounded-xl border border-[#2b7352]/40 bg-[#e3f2ea] px-3 py-2 text-[11px] text-[#194a33]">
+            <span className="flex items-center gap-1.5 font-bold">
+              <Ticket className="h-4 w-4 text-[#2b7352]" />
+              Voucher Pesan Antar: {deliveryVouchers}
+            </span>
+            <span className="text-[10px] font-semibold">Rp0 di menu</span>
+          </div>
+        )}
+
         <PersonalBalanceAlert
           personalBalance={personalBalance}
           baseSalary={baseSalary}
           daysUntilPayday={daysUntilPayday}
-          minItemPrice={cheapestItem}
+          minItemPrice={hasVoucher ? 0 : cheapestItem}
           compact
         />
 
@@ -72,7 +85,9 @@ export function DeliveryApp({
                 <Bike className="h-4 w-4 text-[#a8523a]" />
                 Sedang Diantar: {activeDelivery.itemName}
               </span>
-              <span className="font-mono text-[11px]">{Math.max(0, Math.ceil(activeDelivery.remainingSec))} dtk</span>
+              <span className="font-mono text-[11px]">
+                {Math.max(0, Math.ceil(activeDelivery.remainingSec))} dtk
+              </span>
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#e5d5b3]">
               <div
@@ -80,7 +95,12 @@ export function DeliveryApp({
                 style={{
                   width: `${Math.min(
                     100,
-                    Math.max(8, ((activeDelivery.totalSec - activeDelivery.remainingSec) / activeDelivery.totalSec) * 100),
+                    Math.max(
+                      8,
+                      ((activeDelivery.totalSec - activeDelivery.remainingSec) /
+                        activeDelivery.totalSec) *
+                        100,
+                    ),
                   )}%`,
                 }}
               />
@@ -95,6 +115,7 @@ export function DeliveryApp({
           {DELIVERY_MENU.map((item) => {
             const canAfford = personalBalance >= item.price;
             const disabled = !canAfford || Boolean(activeDelivery);
+            const voucherDisabled = !hasVoucher || Boolean(activeDelivery);
             return (
               <div
                 key={item.id}
@@ -116,14 +137,27 @@ export function DeliveryApp({
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onOrder(item)}
-                  className="min-h-[38px] w-full rounded-xl bg-[#a8523a] px-3 text-[11px] font-bold text-[#fff8ee] hover:bg-[#93442e] disabled:cursor-not-allowed disabled:opacity-40 active:scale-95"
-                >
-                  {canAfford ? 'Pesan' : 'Uang Kurang'}
-                </button>
+                <div className="flex flex-col gap-1.5">
+                  {hasVoucher && (
+                    <button
+                      type="button"
+                      disabled={voucherDisabled}
+                      onClick={() => onOrder(item, true)}
+                      className="flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#2b7352] px-3 text-[11px] font-bold text-[#f4efe4] hover:bg-[#338761] disabled:cursor-not-allowed disabled:opacity-40 active:scale-95"
+                    >
+                      <Ticket className="h-3.5 w-3.5" />
+                      <span>Pakai Voucher (Gratis)</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onOrder(item, false)}
+                    className="min-h-[36px] w-full rounded-xl bg-[#a8523a] px-3 text-[11px] font-bold text-[#fff8ee] hover:bg-[#93442e] disabled:cursor-not-allowed disabled:opacity-40 active:scale-95"
+                  >
+                    {canAfford ? 'Pesan' : 'Uang Kurang'}
+                  </button>
+                </div>
               </div>
             );
           })}
