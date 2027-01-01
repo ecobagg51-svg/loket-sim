@@ -28,6 +28,7 @@ const BG_MAP: Record<string, string> = {
   trinket_diffuser: 'bg-[#efe8df]',
   trinket_candy: 'bg-[#fae6e8]',
   trinket_neon: 'bg-[#2a2736]',
+  trinket_sunflower: 'bg-[#fdf4d6]',
   decor_cactus: 'bg-[#e4f0e2]',
   decor_mug: 'bg-[#e6ede6]',
   decor_frame: 'bg-[#f6e8d4]',
@@ -246,6 +247,73 @@ function renderPropSvg(id: string) {
           {/* Stand base */}
           <rect x="20" y="45" width="24" height="7" rx="2.5" fill="#4f485e" stroke="#1e1b26" strokeWidth="1.5" />
           <rect x="29" y="42" width="6" height="4" fill="#685e7a" />
+        </svg>
+      );
+
+    case 'trinket_sunflower':
+      return (
+        <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
+          <ellipse cx="32" cy="55" rx="14" ry="3.4" fill="#c7ae89" opacity="0.55" />
+          {/* Stem & 2 tiny leaves */}
+          <path d="M32 39V26" stroke="#4f8f56" strokeWidth="4" strokeLinecap="round" />
+          <path
+            d="M31 35c-6-4-11-3-12 0 3 3 8 3 12 0z"
+            fill="#68b86d"
+            stroke="#326336"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M33 33c6-4 11-3 12 0-3 3-8 3-12 0z"
+            fill="#78c47c"
+            stroke="#326336"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          {/* Sunflower petals */}
+          {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => (
+            <ellipse
+              key={deg}
+              cx="32"
+              cy="10"
+              rx="3.4"
+              ry="6.6"
+              fill={deg % 60 === 0 ? '#ffd230' : '#f5b81e'}
+              stroke="#c7880f"
+              strokeWidth="0.9"
+              transform={`rotate(${deg} 32 21)`}
+            />
+          ))}
+          {/* Warm brown smiling center */}
+          <circle cx="32" cy="21" r="8.2" fill="#6b4022" stroke="#422511" strokeWidth="1.5" />
+          <circle cx="29.3" cy="20" r="1.1" fill="#fff2d6" />
+          <circle cx="34.7" cy="20" r="1.1" fill="#fff2d6" />
+          <path
+            d="M29.4 23c1.6 1.8 3.6 1.8 5.2 0"
+            fill="none"
+            stroke="#ffe1a8"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+          {/* Pastel terracotta pot */}
+          <path
+            d="M19 39h26l-3.4 16H22.4z"
+            fill="#e9a98e"
+            stroke="#8a523c"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="17"
+            y="37"
+            width="30"
+            height="5.2"
+            rx="2.4"
+            fill="#f4c2aa"
+            stroke="#8a523c"
+            strokeWidth="1.8"
+          />
+          <path d="M23 47h18" stroke="#fff3ec" strokeWidth="2" strokeLinecap="round" opacity="0.72" />
         </svg>
       );
 

@@ -91,6 +91,15 @@ export const DESK_TRINKETS: DeskTrinketDef[] = [
     interactionHint: 'Klik untuk menyalakan / mematikan pendaran neon.',
     moodBonus: 3,
   },
+  {
+    id: 'trinket_sunflower',
+    name: 'Sunflower Mini',
+    subtitle: 'Bunga Matahari Pot Pastel',
+    price: 25000,
+    description: 'Bunga matahari mini berkelopak kuning cerah dalam pot keramik terakota pastel yang bikin suasana loket makin ceria.',
+    interactionHint: 'Sentuh untuk menggoyang bunga kiri-kanan pelan.',
+    moodBonus: 3,
+  },
 ];
 
 export function getTrinketDef(id: DeskTrinketId | null | undefined): DeskTrinketDef | undefined {

@@ -1927,7 +1927,11 @@ export default function App() {
         }
         if (target === 'desk_trinket') {
           soundEngine.unlock();
-          if (activeTrinketId === 'trinket_maneki' || activeTrinketId === 'trinket_signal') {
+          if (
+            activeTrinketId === 'trinket_maneki' ||
+            activeTrinketId === 'trinket_signal' ||
+            activeTrinketId === 'trinket_sunflower'
+          ) {
             soundEngine.playTrinketFidget();
           } else if (activeTrinketId === 'trinket_piggy') {
             soundEngine.playCoinKrincing();

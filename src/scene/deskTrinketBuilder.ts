@@ -128,7 +128,7 @@ export function buildDeskTrinkets(
   group.add(hitboxProxy);
   tagClickable(hitboxProxy, 'desk_trinket');
 
-  // Subgroups map for all 10 trinkets
+  // Subgroups map for all 11 trinkets
   const trinketMeshes = new Map<DeskTrinketId, THREE.Group>();
 
   // ==================== 1. KUCING HOKI (MANEKI-NEKO) ====================
@@ -556,6 +556,81 @@ export function buildDeskTrinkets(
   neonLight.position.set(0, 0.08, 0.04);
   neonGroup.add(neonLight);
 
+  // ==================== 11. SUNFLOWER MINI (BUNGA MATAHARI MINI) ====================
+  const sunflowerGroup = new THREE.Group();
+  sunflowerGroup.visible = false;
+  group.add(sunflowerGroup);
+  trinketMeshes.set('trinket_sunflower', sunflowerGroup);
+
+  const sfPotMat = track(new THREE.MeshStandardMaterial({ color: 0xe39b7e, roughness: 0.78 }));
+  const sfPotRimMat = track(new THREE.MeshStandardMaterial({ color: 0xebb198, roughness: 0.74 }));
+  const sfSoilMat = track(new THREE.MeshStandardMaterial({ color: 0x453022, roughness: 0.96 }));
+  const sfStemMat = track(new THREE.MeshStandardMaterial({ color: 0x4b8f55, roughness: 0.75 }));
+  const sfLeafMat = track(new THREE.MeshStandardMaterial({ color: 0x62b068, roughness: 0.68 }));
+  const sfPetalMat = track(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.58 }));
+  const sfPetalAltMat = track(new THREE.MeshStandardMaterial({ color: 0xf5b81e, roughness: 0.6 }));
+  const sfCenterMat = track(new THREE.MeshStandardMaterial({ color: 0x5c361c, roughness: 0.88 }));
+
+  const sfPotBody = new THREE.Mesh(track(new THREE.CylinderGeometry(0.045, 0.032, 0.06, 12)), sfPotMat);
+  sfPotBody.position.y = 0.036;
+  sfPotBody.castShadow = true;
+  sunflowerGroup.add(sfPotBody);
+
+  const sfPotRim = new THREE.Mesh(track(new THREE.CylinderGeometry(0.05, 0.048, 0.012, 12)), sfPotRimMat);
+  sfPotRim.position.y = 0.065;
+  sfPotRim.castShadow = true;
+  sunflowerGroup.add(sfPotRim);
+
+  const sfSoil = new THREE.Mesh(track(new THREE.CylinderGeometry(0.042, 0.042, 0.008, 12)), sfSoilMat);
+  sfSoil.position.y = 0.068;
+  sunflowerGroup.add(sfSoil);
+
+  const sunflowerStemPivot = new THREE.Group();
+  sunflowerStemPivot.position.set(0, 0.068, 0);
+  sunflowerGroup.add(sunflowerStemPivot);
+
+  const sfStem = new THREE.Mesh(track(new THREE.CylinderGeometry(0.0045, 0.0055, 0.09, 8)), sfStemMat);
+  sfStem.position.y = 0.045;
+  sfStem.castShadow = true;
+  sunflowerStemPivot.add(sfStem);
+
+  // Two tiny green leaves along the stem
+  [-1, 1].forEach((side) => {
+    const leaf = new THREE.Mesh(track(new THREE.SphereGeometry(0.014, 8, 6)), sfLeafMat);
+    leaf.scale.set(1.55, 0.42, 0.72);
+    leaf.position.set(side * 0.02, 0.036 + (side > 0 ? 0.008 : 0), 0.004);
+    leaf.rotation.z = side * 0.48;
+    leaf.rotation.y = side * 0.18;
+    leaf.castShadow = true;
+    sunflowerStemPivot.add(leaf);
+  });
+
+  // Flower head tilted slightly toward the cashier for a cozy greeting
+  const sunflowerHeadPivot = new THREE.Group();
+  sunflowerHeadPivot.position.set(0, 0.094, 0.006);
+  sunflowerHeadPivot.rotation.x = 0.28;
+  sunflowerStemPivot.add(sunflowerHeadPivot);
+
+  const petalCount = 12;
+  for (let i = 0; i < petalCount; i += 1) {
+    const angle = (i / petalCount) * Math.PI * 2;
+    const petal = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.012, 8, 6)),
+      i % 2 === 0 ? sfPetalMat : sfPetalAltMat,
+    );
+    petal.scale.set(1.75, 0.78, 0.34);
+    petal.position.set(Math.cos(angle) * 0.028, Math.sin(angle) * 0.028, -0.001);
+    petal.rotation.z = angle;
+    petal.castShadow = true;
+    sunflowerHeadPivot.add(petal);
+  }
+
+  const sfCenter = new THREE.Mesh(track(new THREE.SphereGeometry(0.021, 12, 10)), sfCenterMat);
+  sfCenter.scale.set(1, 1, 0.56);
+  sfCenter.position.z = 0.005;
+  sfCenter.castShadow = true;
+  sunflowerHeadPivot.add(sfCenter);
+
   return {
     group,
     setEquippedTrinket(trinketId, state, albumPhotos) {
@@ -751,6 +826,23 @@ export function buildDeskTrinkets(
           const flicker = 1.3 + Math.sin(elapsed * 4.0) * 0.12;
           neonTubeMat.emissiveIntensity = flicker;
           neonLight.intensity = 0.7 + Math.sin(elapsed * 4.0) * 0.08;
+        }
+      }
+
+      // 11. Sunflower Mini cheerful left-right wobble
+      else if (currentTrinketId === 'trinket_sunflower') {
+        if (interactionTimer > 0) {
+          const decay = interactionTimer / 1.4;
+          const sway = Math.sin(interactionTimer * Math.PI * 5.5) * decay;
+          sunflowerStemPivot.rotation.z = sway * 0.24;
+          sunflowerHeadPivot.rotation.z = sway * 0.32;
+          sunflowerHeadPivot.rotation.x = 0.28 + Math.sin(interactionTimer * Math.PI * 7) * decay * 0.12;
+          sunflowerGroup.position.y = Math.abs(Math.sin(interactionTimer * Math.PI * 4)) * decay * 0.008;
+        } else {
+          sunflowerStemPivot.rotation.z = Math.sin(elapsed * 1.45) * 0.045;
+          sunflowerHeadPivot.rotation.z = Math.sin(elapsed * 1.45 + 0.4) * 0.05;
+          sunflowerHeadPivot.rotation.x = 0.28 + Math.cos(elapsed * 1.1) * 0.025;
+          sunflowerGroup.position.y = 0;
         }
       }
     },

@@ -399,7 +399,8 @@ export type DeskTrinketId =
   | 'trinket_snowglobe'
   | 'trinket_diffuser'
   | 'trinket_candy'
-  | 'trinket_neon';
+  | 'trinket_neon'
+  | 'trinket_sunflower';
 
 export interface DeskTrinketDef {
   id: DeskTrinketId;
