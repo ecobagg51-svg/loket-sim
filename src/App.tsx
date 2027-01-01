@@ -243,6 +243,8 @@ import { ClosingBalanceModal } from './ui/ClosingBalanceModal';
 import { CheatSheetModal } from './ui/CheatSheetModal';
 import { StickyNoteModal } from './ui/StickyNoteModal';
 import { LockerModal } from './ui/LockerModal';
+import { OutdoorNoticeModal } from './ui/OutdoorNoticeModal';
+import { PhotoBoothOverlay } from './ui/PhotoBoothOverlay';
 import { QuickGuideModal } from './ui/QuickGuideModal';
 import { StampBookModal } from './ui/StampBookModal';
 import { TransitionOverlay } from './ui/TransitionOverlay';
@@ -253,6 +255,7 @@ import {
   resolveTutorialHighlights,
 } from './systems/tutorialSystem';
 import {
+  LOCKER_COLLECTIBLES,
   pickQuickInquiry,
   type QuickInquiryDef,
 } from './systems/quickInquirySystem';
@@ -530,6 +533,18 @@ export default function App() {
     initialLoaded?.sleepingWokenCount ?? 0,
   );
   const [lockerOpen, setLockerOpen] = useState(false);
+  const lockerCooldownRef = useRef(0);
+  const [ownedLockerCollectibles, setOwnedLockerCollectibles] = useState<string[]>(
+    initialLoaded?.ownedLockerCollectibles ?? [],
+  );
+  const [equippedHelmetColor, setEquippedHelmetColor] = useState<string | null>(
+    initialLoaded?.equippedHelmetColor ?? null,
+  );
+  const [outdoorNoticeText, setOutdoorNoticeText] = useState<string>(
+    initialLoaded?.outdoorNoticeText ?? 'Kerja Santai Tetap Teliti',
+  );
+  const [outdoorNoticeOpen, setOutdoorNoticeOpen] = useState(false);
+  const [photoBoothOpen, setPhotoBoothOpen] = useState(false);
   const [quickGuideOpen, setQuickGuideOpen] = useState(false);
   const [stampBookOpen, setStampBookOpen] = useState(false);
   const [hudHidden, setHudHidden] = useState(false);
@@ -562,6 +577,20 @@ export default function App() {
     initialLoaded && initialLoaded.hasCompletedTutorial === false ? 0 : null,
   );
   const [isSeatedOutdoor, setIsSeatedOutdoor] = useState(false);
+  const [outdoorDialogue, setOutdoorDialogue] = useState<{
+    speaker: string;
+    role: string;
+    text: string;
+  } | null>(null);
+  const outdoorDialogueTimerRef = useRef<number | null>(null);
+  const carriedOutdoorFoodRef = useRef<{
+    id: FoodItemId;
+    name: string;
+    at: number;
+  } | null>(null);
+  const outdoorChatCooldownRef = useRef<Record<string, number>>({});
+  const outdoorCatCooldownRef = useRef<number>(0);
+  const activeSeatRef = useRef<'courtyard' | 'roadside'>('courtyard');
   const [sleepingPassengerVisible, setSleepingPassengerVisible] = useState(false);
   const [activeQuickInquiry, setActiveQuickInquiry] = useState<QuickInquiryDef | null>(null);
   const [activeDelivery, setActiveDelivery] = useState<
@@ -686,6 +715,7 @@ export default function App() {
     cheatSheetOpen ||
     stickyNoteOpen ||
     lockerOpen ||
+    outdoorNoticeOpen ||
     quickGuideOpen ||
     stampBookOpen ||
     newGameModalOpen ||
@@ -851,6 +881,9 @@ export default function App() {
         ownedTrinkets,
         activeTrinketId,
         trinketState,
+        ownedLockerCollectibles,
+        equippedHelmetColor,
+        outdoorNoticeText,
         ...overrides,
       };
       writeSaveData(data);
@@ -918,6 +951,9 @@ export default function App() {
       ownedTrinkets,
       activeTrinketId,
       trinketState,
+      ownedLockerCollectibles,
+      equippedHelmetColor,
+      outdoorNoticeText,
     ],
   );
 
@@ -1143,7 +1179,9 @@ export default function App() {
       triggerModeTransition('Kembali ke Ruang Loket...', () => {
         setIsOnBreak(false);
         setIsSeatedOutdoor(false);
+        setOutdoorDialogue(null);
         setActiveFoodStall(null);
+        sceneRef.current?.setOutdoorTableFood(null);
         sceneRef.current?.setSeatedOutdoor(false);
         sceneRef.current?.setJoystickInput(0, 0);
         sceneRef.current?.setBreakMode(false);
@@ -1193,6 +1231,7 @@ export default function App() {
         amount: item.price,
         kind: 'out',
         dateLabel: formatShortDate(calendar),
+        category: 'jajan',
       });
       setPersonalBalance(nextPersonal);
       setMood(nextMood);
@@ -1207,6 +1246,14 @@ export default function App() {
         mbankingTxns: nextTxns,
       });
       setActiveFoodStall(null);
+      carriedOutdoorFoodRef.current = {
+        id: item.id,
+        name: item.name,
+        at: Date.now(),
+      };
+      if (!item.isDrink) {
+        sceneRef.current?.setOutdoorTableFood(item.id);
+      }
       showFeedback(
         item.isDrink ? `Segar! ${item.name}` : `Nikmat! ${item.name}`,
         `Energi +${item.energyBoost}% · Mood +${item.moodBoost}% (${formatRupiah(item.price)})`,
@@ -1511,6 +1558,7 @@ export default function App() {
         amount: generatedPayslip.totalPay,
         kind: 'in',
         dateLabel: formatShortDate(calendar),
+        category: 'gaji',
       });
       soundEngine.playSalaryChime();
       savedMonthly = createEmptyMonthlyProgress(nextMonthInfo.year, nextMonthInfo.month);
@@ -1871,6 +1919,12 @@ export default function App() {
           setActiveFoodStall('bakso');
           return;
         }
+        if (target === 'stall_kelapa') {
+          soundEngine.unlock();
+          soundEngine.playClick();
+          setActiveFoodStall('kelapa');
+          return;
+        }
         if (target === 'desk_trinket') {
           soundEngine.unlock();
           if (activeTrinketId === 'trinket_maneki' || activeTrinketId === 'trinket_signal') {
@@ -1915,21 +1969,138 @@ export default function App() {
           setCheatSheetOpen(true);
           return;
         }
-        if (target === 'rest_bench') {
+        if (target === 'outdoor_notice_board') {
           soundEngine.unlock();
           soundEngine.playClick();
+          setOutdoorNoticeOpen(true);
+          return;
+        }
+        if (target === 'rest_bench' || target === 'roadside_bench') {
+          soundEngine.unlock();
+          soundEngine.playClick();
+          const seatType: 'courtyard' | 'roadside' =
+            target === 'roadside_bench' ? 'roadside' : 'courtyard';
           setIsSeatedOutdoor((prev) => {
-            const next = !prev;
-            sceneRef.current?.setSeatedOutdoor(next);
+            const next = prev && activeSeatRef.current === seatType ? false : true;
+            activeSeatRef.current = seatType;
+            sceneRef.current?.setSeatedOutdoor(next, seatType);
             if (next) {
               setMood((m) => clampMood(m + 8));
               showFeedback(
-                'Duduk Santai di Bangku',
-                'Rehat sejenak menikmati suasana pelataran stasiun (+8 mood).',
+                seatType === 'roadside'
+                  ? 'Duduk di Bangku Pinggir Jalan'
+                  : 'Duduk Santai di Bangku',
+                seatType === 'roadside'
+                  ? 'Santai menonton angkot & motor lalu lalang sambil rehat (+8 mood).'
+                  : 'Rehat sejenak menikmati suasana pelataran stasiun (+8 mood).',
               );
             }
             return next;
           });
+          return;
+        }
+        if (target === 'ojek_driver' || target === 'parking_guard') {
+          soundEngine.unlock();
+          soundEngine.playClick();
+          const now = Date.now();
+          const weather = stateRef.current.currentWeather;
+          const isGuard = target === 'parking_guard';
+          const guardLines =
+            weather === 'hujan'
+              ? [
+                  'Hati-hati licin ya, Mas/Mbak! Zebra cross agak basah habis hujan.',
+                  'Lampu kuning sudah saya nyalakan, kendaraan pada pelan-pelan lewat.',
+                  'Ngopi dulu biar hangat, parkiran aman saya pantau!',
+                ]
+              : [
+                  'Pagi/sore begini parkiran penuh terus. Semangat jaga loketnya!',
+                  'Kalau mau istirahat nyebrang, tunggu lampu kuning & zebra cross kosong ya.',
+                  'Alhamdulillah hari ini lalu lintas tertib, penumpang juga ramai.',
+                ];
+          const ojekLines =
+            weather === 'hujan'
+              ? [
+                  'Wah hujan turun, sedia jas hujan dulu deh. Selamat istirahat!',
+                  'Biasanya habis hujan penumpang stasiun langsung rame nyari ojek nih.',
+                  'Enak banget ya makan bakso panas Pak Min cuaca dingin begini.',
+                ]
+              : weather === 'mendung'
+                ? [
+                    'Langit agak mendung, semoga sempat narik beberapa penumpang sebelum hujan.',
+                    'Mampir dulu nggak apa-apa, sambil ngobrol nunggu kereta masuk.',
+                    'Parkiran stasiun kelihatan rapi banget hari ini!',
+                  ]
+                : [
+                    'Panas terik gini paling mantap minum Es Kelapa Muda di ujung selasar!',
+                    'Monggo istirahat dulu, Mas/Mbak. Angkot dari arah timur lancar jaya.',
+                    'Habis shift kalau butuh ojek ke arah kota, pangkalan kami siap!',
+                  ];
+          const pool = isGuard ? guardLines : ojekLines;
+          const line = pool[Math.floor(Math.random() * pool.length)];
+          setOutdoorDialogue({
+            speaker: isGuard ? 'Pak Slamet' : 'Kang Asep',
+            role: isGuard ? 'Satpam & Penjaga Parkir' : 'Abang Ojek Pangkalan',
+            text: line,
+          });
+          if (outdoorDialogueTimerRef.current) {
+            window.clearTimeout(outdoorDialogueTimerRef.current);
+          }
+          outdoorDialogueTimerRef.current = window.setTimeout(() => {
+            setOutdoorDialogue(null);
+            outdoorDialogueTimerRef.current = null;
+          }, 6800);
+          const lastBonus = outdoorChatCooldownRef.current[target] ?? 0;
+          if (now - lastBonus > 20000) {
+            outdoorChatCooldownRef.current[target] = now;
+            setMood((m) => clampMood(m + 4));
+            showFeedback(
+              isGuard ? 'Obrolan Hangat · Pak Slamet' : 'Obrolan Hangat · Kang Asep',
+              'Suasana sekitar stasiun terasa makin akrab (+4 mood).',
+            );
+          }
+          return;
+        }
+        if (target === 'outdoor_cat') {
+          soundEngine.unlock();
+          soundEngine.playCatMeow();
+          sceneRef.current?.triggerOutdoorCatHappy();
+          const now = Date.now();
+          const carried = carriedOutdoorFoodRef.current;
+          if (carried && now - carried.at < 120000) {
+            carriedOutdoorFoodRef.current = null;
+            setMood((m) => clampMood(m + 12));
+            setOutdoorDialogue({
+              speaker: 'Oyen Gerobak',
+              role: 'Kucing Kampung Stasiun',
+              text: `Meong~! Senang banget dikasih sedikit ${carried.name}!`,
+            });
+            showFeedback(
+              'Berbagi ke Kucing Kampung',
+              `Oyen melompat senang mencicipi sisa ${carried.name} (+12 mood).`,
+            );
+          } else if (now - outdoorCatCooldownRef.current > 20000) {
+            outdoorCatCooldownRef.current = now;
+            setMood((m) => clampMood(m + 4));
+            setOutdoorDialogue({
+              speaker: 'Oyen Gerobak',
+              role: 'Kucing Kampung Stasiun',
+              text: 'Meong~ Kalau habis beli bakso atau cilok, bagi sedikit ya!',
+            });
+            showFeedback('Kucing Kampung Menggeliat', 'Elusan lembut bikin suasana makin adem (+4 mood).');
+          } else {
+            setOutdoorDialogue({
+              speaker: 'Oyen Gerobak',
+              role: 'Kucing Kampung Stasiun',
+              text: 'Prrr... meong~!',
+            });
+          }
+          if (outdoorDialogueTimerRef.current) {
+            window.clearTimeout(outdoorDialogueTimerRef.current);
+          }
+          outdoorDialogueTimerRef.current = window.setTimeout(() => {
+            setOutdoorDialogue(null);
+            outdoorDialogueTimerRef.current = null;
+          }, 5500);
           return;
         }
         if (stateRef.current.isOnBreak) return;
@@ -1938,6 +2109,9 @@ export default function App() {
           return;
         }
         if (target === 'personal_locker') {
+          const now = performance.now();
+          if (now < lockerCooldownRef.current || stateRef.current.anyModalOpen) return;
+          lockerCooldownRef.current = now + 400;
           soundEngine.unlock();
           soundEngine.playClick();
           setLockerOpen(true);
@@ -2057,13 +2231,13 @@ export default function App() {
           soundEngine.playClick();
           const cur = stateRef.current.settings;
           const curCh = cur.radioChannel ?? 'akustik';
-          // Cycle: OFF -> Akustik -> Lo-Fi Hujan -> Keroncong -> OFF
+          // Cycle: OFF -> Akustik -> Lo-Fi Hujan -> Keroncong -> Suara Kereta & Hujan -> OFF
           let nextOn = true;
           let nextCh: RadioChannelId = curCh;
           if (!cur.radioOn) {
             nextOn = true;
             nextCh = 'akustik';
-          } else if (curCh === 'keroncong') {
+          } else if (curCh === 'kereta_hujan') {
             nextOn = false;
             nextCh = 'akustik';
           } else {
@@ -2114,7 +2288,10 @@ export default function App() {
           setMood((m) => clampMood(m + 14));
           if (Math.random() < 0.45) setDeskCrumbsVisible(true);
           setJournalStats((j) => ({ ...j, giftsReceived: j.giftsReceived + 1 }));
-          showFeedback(`Oleh-oleh: ${gift}`, 'Energi & suasana hati meningkat!');
+          showFeedback(
+            `Oleh-oleh: ${gift}`,
+            'Catatan pelanggan: "Makasih banyak ya Mas, semangat terus!" (+14 mood).',
+          );
           return;
         }
         if (target === 'rest_sign') {
@@ -2537,6 +2714,10 @@ export default function App() {
   useEffect(() => {
     sceneRef.current?.updateStickyNote(stickyNoteText);
   }, [stickyNoteText]);
+
+  useEffect(() => {
+    sceneRef.current?.setOutdoorNoticeText(outdoorNoticeText);
+  }, [outdoorNoticeText]);
 
   useEffect(() => {
     sceneRef.current?.setWetFloorSignVisible(wetFloorSignOn);
@@ -3547,6 +3728,7 @@ export default function App() {
       amount: item.price,
       kind: 'out',
       dateLabel: formatShortDate(calendar),
+      category: 'dekorasi',
     });
     setPersonalBalance(nextPersonal);
     setOwnedItems(nextOwned);
@@ -3572,6 +3754,7 @@ export default function App() {
       amount: trinket.price,
       kind: 'out',
       dateLabel: formatShortDate(calendar),
+      category: 'dekorasi',
     });
     setPersonalBalance(nextPersonal);
     setOwnedTrinkets(nextOwned);
@@ -3639,6 +3822,7 @@ export default function App() {
       amount: bill.amount,
       kind: 'out',
       dateLabel: formatShortDate(calendar),
+      category: 'tagihan',
     });
     const nextMood = clampMood(mood + (bill.category === 'keluarga' ? 10 : 5));
     setPersonalBalance(nextPersonal);
@@ -3671,6 +3855,7 @@ export default function App() {
       amount: item.price,
       kind: 'out',
       dateLabel: formatShortDate(calendar),
+      category: 'delivery',
     });
     setPersonalBalance(nextPersonal);
     setMBankingTxns(nextTxns);
@@ -4231,6 +4416,7 @@ export default function App() {
       amount: res.moved,
       kind: 'out',
       dateLabel: formatShortDate(calendar),
+      category: 'tabungan',
     });
     setPersonalBalance(res.personalBalance);
     setSavingsAccount(res.account);
@@ -4445,6 +4631,62 @@ export default function App() {
       persistCurrentSave({ lockerItems: next });
       return next;
     });
+  };
+
+  const handleCloseLocker = () => {
+    const now = performance.now();
+    if (now < lockerCooldownRef.current) return;
+    lockerCooldownRef.current = now + 400;
+    setLockerOpen(false);
+  };
+
+  const handleBuyLockerCollectible = (id: string) => {
+    const item = LOCKER_COLLECTIBLES.find((c) => c.id === id);
+    if (!item || ownedLockerCollectibles.includes(id) || personalBalance < item.price) return;
+    soundEngine.unlock();
+    soundEngine.playComplete();
+    const nextPersonal = personalBalance - item.price;
+    const nextOwned = [...ownedLockerCollectibles, id];
+    const nextHelmet = item.kind === 'helm' ? item.swatchHex : equippedHelmetColor;
+    const nextTxns = appendMBankingTxn(mbankingTxns, {
+      title: `Loker: ${item.label}`,
+      amount: item.price,
+      kind: 'out',
+      dateLabel: formatShortDate(calendar),
+      category: 'dekorasi',
+    });
+    setPersonalBalance(nextPersonal);
+    setOwnedLockerCollectibles(nextOwned);
+    setEquippedHelmetColor(nextHelmet);
+    setMBankingTxns(nextTxns);
+    persistCurrentSave({
+      personalBalance: nextPersonal,
+      ownedLockerCollectibles: nextOwned,
+      equippedHelmetColor: nextHelmet,
+      mbankingTxns: nextTxns,
+    });
+    showFeedback('Koleksi Tersimpan', `${item.label} masuk ke rak loker pribadi.`);
+  };
+
+  const handleEquipHelmetColor = (hex: string | null) => {
+    soundEngine.unlock();
+    soundEngine.playClick();
+    setEquippedHelmetColor(hex);
+    persistCurrentSave({ equippedHelmetColor: hex });
+    showFeedback(
+      hex ? 'Helm Dipasang' : 'Helm Disimpan',
+      hex ? 'Warna helm pilihan siap menemani perjalanan shift.' : 'Helm disimpan kembali di loker.',
+    );
+  };
+
+  const handleSaveOutdoorNotice = (text: string) => {
+    const clean = text.trim().slice(0, 60) || 'Kerja Santai Tetap Teliti';
+    soundEngine.unlock();
+    soundEngine.playClick();
+    setOutdoorNoticeText(clean);
+    sceneRef.current?.setOutdoorNoticeText(clean);
+    persistCurrentSave({ outdoorNoticeText: clean });
+    showFeedback('Papan Diperbarui', `"${clean}" dipasang di papan pengumuman luar.`);
   };
 
   const handleAnswerQuickInquiry = (index: number) => {
@@ -4946,8 +5188,8 @@ export default function App() {
         className="absolute inset-0 h-full w-full cursor-grab active:cursor-grabbing"
       />
 
-      {/* Playing HUD (hidden cleanly during Photo / Free-Cam Mode) */}
-      {screen === 'playing' && !hudHidden && (
+      {/* Playing HUD (hidden cleanly during Photo / Free-Cam Mode or Outdoor Photo Booth) */}
+      {screen === 'playing' && !hudHidden && !photoBoothOpen && (
         <>
           <TopBar
             calendar={calendar}
@@ -5158,12 +5400,19 @@ export default function App() {
             </div>
           )}
 
-          {isOnBreak && !anyModalOpen && (
+          {isOnBreak && !anyModalOpen && !photoBoothOpen && (
             <>
               <BreakModeHud
                 remainingMinutes={breakRemainingMinutes}
                 onJoystickChange={(x, y) => sceneRef.current?.setJoystickInput(x, y)}
-                onExitBreak={() => handleExitBreak(false)}
+                onExitBreak={() => {
+                  setPhotoBoothOpen(false);
+                  handleExitBreak(false);
+                }}
+                onOpenPhotoBooth={() => {
+                  soundEngine.playClick();
+                  setPhotoBoothOpen(true);
+                }}
               />
               {isSeatedOutdoor && (
                 <button
@@ -5171,11 +5420,29 @@ export default function App() {
                   onClick={() => {
                     soundEngine.playClick();
                     setIsSeatedOutdoor(false);
-                    sceneRef.current?.setSeatedOutdoor(false);
+                    sceneRef.current?.setSeatedOutdoor(false, activeSeatRef.current);
                   }}
                   className="fixed bottom-24 left-1/2 z-30 -translate-x-1/2 rounded-full border border-[#c58a2c] bg-[#15241e] px-5 py-2.5 text-xs font-bold text-[#f4efe4] shadow-xl active:scale-95"
                 >
                   Berdiri dari Bangku
+                </button>
+              )}
+              {outdoorDialogue && (
+                <button
+                  type="button"
+                  onClick={() => setOutdoorDialogue(null)}
+                  className="fixed bottom-36 left-1/2 z-30 w-[calc(100vw-24px)] max-w-sm -translate-x-1/2 rounded-2xl border border-[#c58a2c]/70 bg-[#15241e]/95 px-3.5 py-2.5 text-left text-[#f4efe4] shadow-2xl landscape:bottom-20"
+                  aria-label="Tutup obrolan"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-[#e8c468]">
+                    <span>
+                      {outdoorDialogue.speaker} · {outdoorDialogue.role}
+                    </span>
+                    <span className="text-[#c6d4cc]">Tutup</span>
+                  </div>
+                  <p className="mt-1 text-xs leading-snug text-[#f4efe4]">
+                    “{outdoorDialogue.text}”
+                  </p>
                 </button>
               )}
             </>
@@ -5671,9 +5938,39 @@ export default function App() {
       <LockerModal
         open={lockerOpen}
         storedIds={lockerItems}
+        personalBalance={personalBalance}
+        ownedCollectibles={ownedLockerCollectibles}
+        equippedHelmetColor={equippedHelmetColor}
         onToggleItem={handleToggleLockerItem}
-        onClose={() => setLockerOpen(false)}
+        onBuyCollectible={handleBuyLockerCollectible}
+        onEquipHelmetColor={handleEquipHelmetColor}
+        onClose={handleCloseLocker}
       />
+
+      {/* Papan Pengumuman Luar (Editable) */}
+      <OutdoorNoticeModal
+        open={outdoorNoticeOpen}
+        currentText={outdoorNoticeText}
+        onSave={handleSaveOutdoorNotice}
+        onClose={() => setOutdoorNoticeOpen(false)}
+      />
+
+      {/* Photo Booth Mode (Area Luar) */}
+      {isOnBreak && photoBoothOpen && (
+        <PhotoBoothOverlay
+          selectedFilter={preferredPhotoFilter}
+          onSelectFilter={(filter) => {
+            soundEngine.playClick();
+            setPreferredPhotoFilter(filter);
+            persistCurrentSave({ preferredPhotoFilter: filter });
+          }}
+          onSnap={(filter) => handleCaptureSnapshot(filter)}
+          onClose={() => {
+            soundEngine.playClick();
+            setPhotoBoothOpen(false);
+          }}
+        />
+      )}
 
       {/* Panduan Cepat 1 Halaman */}
       <QuickGuideModal

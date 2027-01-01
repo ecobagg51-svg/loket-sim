@@ -93,3 +93,64 @@ export const LOCKER_ITEMS: LockerItemDef[] = [
   { id: 'tas_kecil', label: 'Tas Selempang', desc: 'Kunci motor, tisu & charger HP.' },
   { id: 'jas_hujan', label: 'Jas Hujan Lipat', desc: 'Siaga kalau shift sore turun hujan.' },
 ];
+
+export interface LockerCollectibleDef {
+  id: string;
+  label: string;
+  kind: 'helm' | 'jas_hujan' | 'gantungan' | 'stiker';
+  price: number;
+  swatchHex: string;
+  desc: string;
+}
+
+export const LOCKER_COLLECTIBLES: LockerCollectibleDef[] = [
+  {
+    id: 'helm_krem',
+    label: 'Helm Retro Krem',
+    kind: 'helm',
+    price: 45000,
+    swatchHex: '#e6d7b9',
+    desc: 'Helm kecil klasik hangat buat pulang-pergi shift.',
+  },
+  {
+    id: 'helm_hijau',
+    label: 'Helm Sage Stasiun',
+    kind: 'helm',
+    price: 55000,
+    swatchHex: '#4f7a64',
+    desc: 'Warna hijau lembut serasi dengan seragam loket.',
+  },
+  {
+    id: 'helm_terakota',
+    label: 'Helm Terakota',
+    kind: 'helm',
+    price: 60000,
+    swatchHex: '#b85c3e',
+    desc: 'Aksen merah bata cerah mudah dikenali di parkiran.',
+  },
+  {
+    id: 'jas_hujan_pastel',
+    label: 'Jas Hujan Ponco Lipat',
+    kind: 'jas_hujan',
+    price: 38000,
+    swatchHex: '#4a8396',
+    desc: 'Lipatan rapi tahan gerimis sore di jalan raya.',
+  },
+  {
+    id: 'gantungan_loket',
+    label: 'Gantungan Kunci Loko',
+    kind: 'gantungan',
+    price: 20000,
+    swatchHex: '#c58a2c',
+    desc: 'Gantungan kuningan mini bergambar lokomotif klasik.',
+  },
+  {
+    id: 'stiker_motor',
+    label: 'Stiker Motor "Lokal Asri"',
+    kind: 'stiker',
+    price: 15000,
+    swatchHex: '#d47c48',
+    desc: 'Stiker vinyl tahan air buat ditempel di bodi motor.',
+  },
+];
+

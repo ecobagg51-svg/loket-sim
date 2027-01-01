@@ -163,6 +163,27 @@ export const FOOD_COURT_MENU: FoodMenuItem[] = [
     moodBoost: 32,
     description: 'Porsi komplit mie ayam gurih dengan dua butir bakso sapi kenyal kuah kaldu segar. Pemulihan mood & energi maksimal!',
   },
+  // Gerobak Musiman Siang Terik: Es Kelapa Muda & Es Cincau
+  {
+    id: 'es_kelapa_muda',
+    stall: 'kelapa',
+    name: 'Es Kelapa Muda Asli',
+    price: 8000,
+    energyBoost: 18,
+    moodBoost: 24,
+    isDrink: true,
+    description: 'Air kelapa muda segar dengan kerokan daging kelapa lembut, es batu & sedikit gula merah.',
+  },
+  {
+    id: 'es_cincau',
+    stall: 'kelapa',
+    name: 'Es Cincau Hitam Santan',
+    price: 7000,
+    energyBoost: 16,
+    moodBoost: 22,
+    isDrink: true,
+    description: 'Cincau hitam kenyal dingin disiram santan gurih dan sirup gula aren wangi pandan.',
+  },
 ];
 
 export function getRegionalSnackId(stationId: StationId = 'pinggiran'): FoodItemId {
@@ -186,6 +207,9 @@ export function getMenuForStall(
 ): FoodMenuItem[] {
   if (stall === 'bakso') {
     return FOOD_COURT_MENU.filter((item) => item.stall === 'bakso');
+  }
+  if (stall === 'kelapa') {
+    return FOOD_COURT_MENU.filter((item) => item.stall === 'kelapa');
   }
   if (stall === 'makan') {
     return FOOD_COURT_MENU.filter((item) => item.stall === 'makan');
@@ -212,6 +236,12 @@ export function getStallTitle(
     return {
       title: 'Gerobak Mie Ayam & Bakso Pak Min',
       subtitle: 'Mie ayam kenyal & bakso sapi kuah kaldu sapi hangat',
+    };
+  }
+  if (stall === 'kelapa') {
+    return {
+      title: 'Gerobak Es Kelapa Muda & Cincau',
+      subtitle: 'Minuman dingin pelepas dahaga khusus siang terik',
     };
   }
   if (stall === 'jajan') {

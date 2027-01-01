@@ -1,10 +1,12 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Camera } from 'lucide-react';
 import { formatBreakRemaining } from '../systems/breakModeSystem';
 
 interface BreakModeHudProps {
   remainingMinutes: number;
   onJoystickChange: (x: number, y: number) => void;
   onExitBreak: () => void;
+  onOpenPhotoBooth?: () => void;
 }
 
 const MAX_RADIUS = 38;
@@ -13,6 +15,7 @@ export function BreakModeHud({
   remainingMinutes,
   onJoystickChange,
   onExitBreak,
+  onOpenPhotoBooth,
 }: BreakModeHudProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const activePointerRef = useRef<number | null>(null);
@@ -75,8 +78,19 @@ export function BreakModeHud({
         </div>
       </div>
 
-      {/* Compact Return to Booth button */}
-      <div className="fixed right-3 top-14 z-30">
+      {/* Compact Photo Booth & Return to Booth controls */}
+      <div className="fixed right-3 top-14 z-30 flex items-center gap-2">
+        {onOpenPhotoBooth && (
+          <button
+            type="button"
+            onClick={onOpenPhotoBooth}
+            aria-label="Mode Photo Booth"
+            title="Mode Photo Booth"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#e8c373]/70 bg-[#15241e]/95 text-[#e8c373] shadow-lg active:scale-95"
+          >
+            <Camera className="h-5 w-5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={onExitBreak}

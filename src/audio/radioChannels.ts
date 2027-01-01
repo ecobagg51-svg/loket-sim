@@ -9,6 +9,7 @@ export interface RadioChannelDef {
   oscType: OscillatorType;
   chords: number[][];
   withRainTexture?: boolean;
+  isAmbientOnly?: boolean;
 }
 
 export const RADIO_CHANNELS: RadioChannelDef[] = [
@@ -54,6 +55,17 @@ export const RADIO_CHANNELS: RadioChannelDef[] = [
       [196.0, 293.66, 369.99, 293.66],
       [220.0, 277.18, 329.63, 440.0],
     ],
+  },
+  {
+    id: 'kereta_hujan',
+    name: 'Suara Kereta & Hujan',
+    subtitle: 'Ambient rel malam & rintik hujan tanpa musik',
+    intervalMs: 360,
+    filterHz: 480,
+    oscType: 'sine',
+    withRainTexture: true,
+    isAmbientOnly: true,
+    chords: [[0]],
   },
 ];
 

@@ -128,6 +128,7 @@ export type InteractiveTarget =
   | 'stall_jajan'
   | 'stall_makan'
   | 'stall_bakso'
+  | 'stall_kelapa'
   | 'desk_trinket'
   | 'return_door'
   | 'waste_bin'
@@ -141,15 +142,20 @@ export type InteractiveTarget =
   | 'checkin_kiosk'
   | 'route_map_board'
   | 'rest_bench'
+  | 'roadside_bench'
+  | 'ojek_driver'
+  | 'parking_guard'
+  | 'outdoor_cat'
   | 'window_blind'
   | 'queue_bell'
   | 'printer_lid'
   | 'click_pen'
   | 'wall_clock'
   | 'ht_mute'
-  | 'desk_crumbs';
+  | 'desk_crumbs'
+  | 'outdoor_notice_board';
 
-export type FoodStallId = 'jajan' | 'makan' | 'bakso';
+export type FoodStallId = 'jajan' | 'makan' | 'bakso' | 'kelapa';
 
 export type FoodItemId =
   | 'cilok'
@@ -159,6 +165,8 @@ export type FoodItemId =
   | 'mie_ayam_bakso'
   | 'wedang_jahe'
   | 'es_jeruk'
+  | 'es_kelapa_muda'
+  | 'es_cincau'
   | 'ketoprak'
   | 'nasgor'
   | 'ayam_geprek'
@@ -242,7 +250,7 @@ export type LanyardColorId = 'hijau' | 'biru' | 'emas' | 'merah';
 
 export type WatchStyleId = 'none' | 'klasik_kulit' | 'digital_hitam' | 'gelang_kayu';
 
-export type RadioChannelId = 'akustik' | 'lofi_rain' | 'keroncong';
+export type RadioChannelId = 'akustik' | 'lofi_rain' | 'keroncong' | 'kereta_hujan';
 
 export type DeskLampColorId = 'warm' | 'neutral' | 'cozy';
 
@@ -334,12 +342,21 @@ export interface ToneStats {
 
 export type GroupChatReplyRecord = Record<string, number>;
 
+export type ExpenseCategory =
+  | 'jajan'
+  | 'delivery'
+  | 'dekorasi'
+  | 'tagihan'
+  | 'tabungan'
+  | 'gaji';
+
 export interface MBankingTxn {
   id: string;
   title: string;
   amount: number;
   kind: 'in' | 'out';
   dateLabel: string;
+  category?: ExpenseCategory;
 }
 
 export interface MonthlyBillsState {
@@ -979,6 +996,10 @@ export interface SaveData {
   activeTrinketId?: DeskTrinketId | null;
   trinketState?: DeskTrinketState;
   outdoorSittingFood?: FoodItemId | null;
+  // Fase 5 cozy locker collectibles & outdoor editable notice board (backward compatible)
+  ownedLockerCollectibles?: string[];
+  equippedHelmetColor?: string | null;
+  outdoorNoticeText?: string;
 }
 
 export interface FeedbackMessage {

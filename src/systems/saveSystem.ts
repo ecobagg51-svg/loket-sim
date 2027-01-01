@@ -168,7 +168,10 @@ export function loadSaveData(): SaveData | null {
       typeof rVol === 'number' && rVol >= 0 && rVol <= 1 ? rVol : 0.45;
     const rawChannel = parsed.settings?.radioChannel;
     const radioChannel =
-      rawChannel === 'akustik' || rawChannel === 'lofi_rain' || rawChannel === 'keroncong'
+      rawChannel === 'akustik' ||
+      rawChannel === 'lofi_rain' ||
+      rawChannel === 'keroncong' ||
+      rawChannel === 'kereta_hujan'
         ? rawChannel
         : 'akustik';
     const rawLamp = parsed.settings?.deskLampColor;
@@ -523,6 +526,15 @@ export function loadSaveData(): SaveData | null {
       },
       outdoorSittingFood:
         typeof parsed.outdoorSittingFood === 'string' ? parsed.outdoorSittingFood : null,
+      ownedLockerCollectibles: Array.isArray(parsed.ownedLockerCollectibles)
+        ? parsed.ownedLockerCollectibles.filter((x): x is string => typeof x === 'string')
+        : [],
+      equippedHelmetColor:
+        typeof parsed.equippedHelmetColor === 'string' ? parsed.equippedHelmetColor : null,
+      outdoorNoticeText:
+        typeof parsed.outdoorNoticeText === 'string' && parsed.outdoorNoticeText.trim().length > 0
+          ? parsed.outdoorNoticeText.trim().slice(0, 60)
+          : 'Kerja Santai Tetap Teliti',
     };
   } catch {
     return null;

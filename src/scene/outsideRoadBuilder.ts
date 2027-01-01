@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { InteractiveTarget, WeatherType } from '../types/game';
 import type { OutdoorLightingMood } from './outsideFoodCourtBuilder';
 
 export type RoadVehicleKind = 'motor' | 'mobil' | 'angkot';
@@ -6,6 +7,7 @@ export type RoadVehicleKind = 'motor' | 'mobil' | 'angkot';
 export interface OutsideRoadRefs {
   root: THREE.Group;
   setLightingMood: (mood: OutdoorLightingMood) => void;
+  setWeather: (weather: WeatherType) => void;
   setLowQuality: (isLow: boolean) => void;
   update: (
     dt: number,
@@ -23,6 +25,7 @@ interface PooledVehicle {
   x: number;
   baseZ: number;
   speed: number;
+  currentSpeed: number;
   wheelMeshes: THREE.Object3D[];
   bodyTilt: THREE.Object3D;
   headlightMat: THREE.MeshStandardMaterial;
@@ -256,6 +259,7 @@ export function buildOutsideRoad(
   maxAnisotropy: number,
   contactShadowGeo: THREE.BufferGeometry,
   contactShadowMat: THREE.Material,
+  tagClickable: (obj: THREE.Object3D, target: InteractiveTarget) => void,
 ): OutsideRoadRefs {
   const disposables: Array<{ dispose: () => void }> = [];
   const track = <T extends { dispose: () => void }>(item: T): T => {
@@ -548,6 +552,241 @@ export function buildOutsideRoad(
   warnBoardBack.position.set(0, 1.68, -0.04);
   warnBoardBack.rotation.y = Math.PI;
   warnGroup.add(warnBoardBack);
+
+  // Flashing amber warning light pole beside parking entrance & zebra cross (safely clear of road)
+  const flashPole = new THREE.Group();
+  flashPole.position.set(9.55, 0.06, -9.45);
+  root.add(flashPole);
+  addShadow(flashPole, 0, 0, 0.46, 0.46, 0.01);
+  const flashPoleMat = track(new THREE.MeshStandardMaterial({ color: 0xe6b835, roughness: 0.48, metalness: 0.28 }));
+  addBox(flashPole, 0.09, 2.75, 0.09, darkSteelMat, 0, 1.375, 0, true);
+  addBox(flashPole, 0.11, 0.35, 0.11, flashPoleMat, 0, 0.65, 0);
+  addBox(flashPole, 0.11, 0.35, 0.11, flashPoleMat, 0, 1.45, 0);
+  addBox(flashPole, 0.34, 0.56, 0.28, darkSteelMat, 0, 2.86, 0, true);
+  const warningBulbMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xffc83b,
+      emissive: 0xffaa00,
+      emissiveIntensity: 0.6,
+      roughness: 0.18,
+    }),
+  );
+  const warningLensFront = new THREE.Mesh(track(new THREE.SphereGeometry(0.11, 10, 8)), warningBulbMat);
+  warningLensFront.position.set(0, 2.86, 0.11);
+  flashPole.add(warningLensFront);
+  const warningLensBack = new THREE.Mesh(track(new THREE.SphereGeometry(0.11, 10, 8)), warningBulbMat);
+  warningLensBack.position.set(0, 2.86, -0.11);
+  flashPole.add(warningLensBack);
+  const warningHaloMat = track(
+    new THREE.MeshBasicMaterial({
+      color: 0xffbe38,
+      transparent: true,
+      opacity: 0.12,
+      depthWrite: false,
+    }),
+  );
+  const warningHalo = new THREE.Mesh(track(new THREE.SphereGeometry(0.32, 10, 8)), warningHaloMat);
+  warningHalo.position.set(0, 2.86, 0);
+  flashPole.add(warningHalo);
+  const warningPointLight = new THREE.PointLight(0xffb62e, 0.0, 9, 1.5);
+  warningPointLight.position.set(0, 2.86, 0);
+  flashPole.add(warningPointLight);
+
+  // Thin rain puddles on asphalt (shown only when weather === 'hujan')
+  const puddleMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x3b4852,
+      roughness: 0.06,
+      metalness: 0.62,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
+  const rainPuddles: THREE.Mesh[] = [];
+  [
+    [-11.5, -14.8, 2.2, 1.15, 0.12],
+    [-4.2, -11.4, 2.8, 1.25, -0.08],
+    [2.4, -15.6, 2.5, 1.1, 0.18],
+    [13.6, -12.1, 2.3, 1.0, -0.14],
+    [18.8, -14.9, 1.9, 0.95, 0.08],
+  ].forEach(([px, pz, sx, sz, ry]) => {
+    const p = new THREE.Mesh(track(new THREE.CircleGeometry(0.85, 14)), puddleMat);
+    p.rotation.x = -Math.PI / 2;
+    p.rotation.z = ry;
+    p.position.set(px, ROAD_Y + 0.009, pz);
+    p.scale.set(sx, sz, 1);
+    p.visible = false;
+    root.add(p);
+    rainPuddles.push(p);
+  });
+
+  // Helper to build lightweight roadside low-poly NPCs (crossing pedestrians, Satpam, Abang Ojek)
+  const buildRoadNpc = (opts: {
+    shirt: number;
+    pants: number;
+    skin?: number;
+    hat?: number;
+    vest?: number;
+    bag?: number;
+  }) => {
+    const g = new THREE.Group();
+    const skinM = track(new THREE.MeshStandardMaterial({ color: opts.skin ?? 0xd8a880, roughness: 0.8 }));
+    const shirtM = track(new THREE.MeshStandardMaterial({ color: opts.shirt, roughness: 0.85 }));
+    const pantsM = track(new THREE.MeshStandardMaterial({ color: opts.pants, roughness: 0.9 }));
+    const hairM = track(new THREE.MeshStandardMaterial({ color: 0x221c18, roughness: 0.92 }));
+    addShadow(g, 0, 0, 0.52, 0.52, 0.016);
+    const leftLeg = new THREE.Group();
+    leftLeg.position.set(-0.1, 0.62, 0);
+    addBox(leftLeg, 0.14, 0.62, 0.15, pantsM, 0, -0.31, 0, true);
+    g.add(leftLeg);
+    const rightLeg = new THREE.Group();
+    rightLeg.position.set(0.1, 0.62, 0);
+    addBox(rightLeg, 0.14, 0.62, 0.15, pantsM, 0, -0.31, 0, true);
+    g.add(rightLeg);
+    addBox(g, 0.38, 0.52, 0.22, shirtM, 0, 1.06, 0, true);
+    if (opts.vest !== undefined) {
+      const vestM = track(new THREE.MeshStandardMaterial({ color: opts.vest, roughness: 0.65 }));
+      addBox(g, 0.4, 0.38, 0.24, vestM, 0, 1.04, 0);
+    }
+    if (opts.bag !== undefined) {
+      const bagM = track(new THREE.MeshStandardMaterial({ color: opts.bag, roughness: 0.84 }));
+      addBox(g, 0.26, 0.32, 0.12, bagM, 0, 1.08, -0.16);
+    }
+    const leftArm = new THREE.Group();
+    leftArm.position.set(-0.24, 1.22, 0);
+    addBox(leftArm, 0.11, 0.42, 0.11, shirtM, 0, -0.16, 0);
+    g.add(leftArm);
+    const rightArm = new THREE.Group();
+    rightArm.position.set(0.24, 1.22, 0);
+    addBox(rightArm, 0.11, 0.42, 0.11, shirtM, 0, -0.16, 0);
+    g.add(rightArm);
+    addBox(g, 0.26, 0.26, 0.26, skinM, 0, 1.48, 0, true);
+    addBox(g, 0.27, 0.1, 0.27, hairM, 0, 1.59, -0.01);
+    if (opts.hat !== undefined) {
+      const hatM = track(new THREE.MeshStandardMaterial({ color: opts.hat, roughness: 0.55 }));
+      addBox(g, 0.29, 0.12, 0.3, hatM, 0, 1.62, 0.01);
+      addBox(g, 0.3, 0.03, 0.34, hatM, 0, 1.58, 0.04);
+    }
+    return { root: g, leftLeg, rightLeg, leftArm, rightArm };
+  };
+
+  // Interactive Satpam / Penjaga Parkir right beside Pos Satpam
+  const guardNpc = buildRoadNpc({
+    shirt: 0x243b5e,
+    pants: 0x1a2638,
+    vest: 0xeb8c23,
+    hat: 0x1c2f4a,
+  });
+  guardNpc.root.position.set(5.35, 0.06, -8.25);
+  guardNpc.root.rotation.y = 0.22;
+  root.add(guardNpc.root);
+  const guardProxy = new THREE.Mesh(
+    track(new THREE.BoxGeometry(1.15, 2.0, 1.15)),
+    track(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  guardProxy.position.set(0, 1.0, 0);
+  guardNpc.root.add(guardProxy);
+  tagClickable(guardProxy, 'parking_guard');
+
+  // Interactive Abang Ojek standing at Pangkalan Ojek across the road
+  const ojekNpc = buildRoadNpc({
+    shirt: 0x287846,
+    pants: 0x2d3238,
+    vest: 0x1e5c35,
+    hat: 0x216b3d,
+  });
+  ojekNpc.root.position.set(10.55, 0.06, -18.75);
+  ojekNpc.root.rotation.y = 0.08;
+  root.add(ojekNpc.root);
+  const ojekProxy = new THREE.Mesh(
+    track(new THREE.BoxGeometry(1.5, 2.15, 1.5)),
+    track(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  ojekProxy.position.set(0, 1.05, 0);
+  ojekNpc.root.add(ojekProxy);
+  tagClickable(ojekProxy, 'ojek_driver');
+
+  // Active Zebra Cross pedestrians crossing between far sidewalk (-17.8) and station side (-9.6)
+  interface CrossingWalker {
+    npc: ReturnType<typeof buildRoadNpc>;
+    active: boolean;
+    dir: 1 | -1; // 1 = far(-Z) to station(+Z), -1 = station(+Z) to far(-Z)
+    x: number;
+    z: number;
+    speed: number;
+    phase: number;
+    waitTimer: number;
+  }
+  const crossers: CrossingWalker[] = [
+    {
+      npc: buildRoadNpc({ shirt: 0xc95f44, pants: 0x333840, bag: 0x5c3e26 }),
+      active: false,
+      dir: 1,
+      x: 7.45,
+      z: -17.8,
+      speed: 1.42,
+      phase: 0.3,
+      waitTimer: 3.5,
+    },
+    {
+      npc: buildRoadNpc({ shirt: 0x4b77a3, pants: 0x2a2f36, hat: 0x28473c, bag: 0x394b5e }),
+      active: false,
+      dir: -1,
+      x: 8.15,
+      z: -9.6,
+      speed: 1.32,
+      phase: 2.1,
+      waitTimer: 11.5,
+    },
+  ];
+  crossers.forEach((cr) => {
+    cr.npc.root.position.set(cr.x, 0.02, cr.z);
+    cr.npc.root.visible = false;
+    root.add(cr.npc.root);
+  });
+
+  // Ultra-lightweight pooled tire water spray particles (visible only when raining & !lowQualityMode)
+  const sprayGeo = track(new THREE.BoxGeometry(0.11, 0.11, 0.11));
+  const sprayMat = track(
+    new THREE.MeshBasicMaterial({
+      color: 0xdbe8f0,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    }),
+  );
+  const sprayPool: Array<{
+    mesh: THREE.Mesh;
+    life: number;
+    maxLife: number;
+    vx: number;
+    vy: number;
+    vz: number;
+  }> = [];
+  for (let s = 0; s < 24; s += 1) {
+    const sm = new THREE.Mesh(sprayGeo, sprayMat);
+    sm.visible = false;
+    root.add(sm);
+    sprayPool.push({ mesh: sm, life: 0, maxLife: 0.45, vx: 0, vy: 0, vz: 0 });
+  }
+  let sprayCursor = 0;
+  let sprayEmitAccum = 0;
+  const spawnTireSpray = (x: number, y: number, z: number, dir: 1 | -1) => {
+    const p = sprayPool[sprayCursor];
+    sprayCursor = (sprayCursor + 1) % sprayPool.length;
+    p.life = 0.001;
+    p.maxLife = 0.32 + Math.random() * 0.18;
+    p.vx = -dir * (1.2 + Math.random() * 1.4);
+    p.vy = 0.75 + Math.random() * 0.9;
+    p.vz = (Math.random() - 0.5) * 0.9;
+    p.mesh.position.set(x, y, z);
+    p.mesh.scale.setScalar(0.85);
+    p.mesh.visible = true;
+  };
 
   // ==================== 2. SEBERANG JALAN: RUKO, PANGKALAN OJEK & PAGAR WARGA ====================
   const terracottaRoofTex = track(createRoofTileTexture('#a84d35', '#76311f', maxAnisotropy));
@@ -1023,6 +1262,7 @@ export function buildOutsideRoad(
       x: -44,
       baseZ: -15.25,
       speed: 7,
+      currentSpeed: 7,
       wheelMeshes,
       bodyTilt,
       headlightMat,
@@ -1045,11 +1285,13 @@ export function buildOutsideRoad(
 
   let lowQualityMode = false;
   let lightsMode: OutdoorLightingMood = 'day';
+  let currentWeather: WeatherType = 'cerah';
   let spawnTimer = 1.6;
   let soundCooldown = 0;
 
   const LANE_EAST_Z = -15.25; // Left lane for traffic traveling +X
   const LANE_WEST_Z = -11.95; // Left lane for traffic traveling -X
+  const ZEBRA_X = 7.8;
   const SPAWN_X = 50;
 
   const applyLightsToVehicles = (mood: OutdoorLightingMood) => {
@@ -1093,6 +1335,24 @@ export function buildOutsideRoad(
     applyLightsToVehicles(mood);
   };
 
+  const applyWeather = (weather: WeatherType) => {
+    currentWeather = weather;
+    const isRain = weather === 'hujan';
+    asphaltMat.color.setHex(isRain ? 0xb4bcc4 : 0xffffff);
+    asphaltMat.roughness = isRain ? 0.28 : 0.88;
+    asphaltMat.metalness = isRain ? 0.24 : 0.04;
+    asphaltMat.needsUpdate = true;
+    for (let i = 0; i < rainPuddles.length; i += 1) {
+      rainPuddles[i].visible = isRain;
+    }
+    if (!isRain) {
+      for (let i = 0; i < sprayPool.length; i += 1) {
+        sprayPool[i].life = 0;
+        sprayPool[i].mesh.visible = false;
+      }
+    }
+  };
+
   const trySpawnVehicle = () => {
     const maxActive = lowQualityMode ? 2 : 4;
     const activeCount = pool.reduce((acc, v) => acc + (v.active ? 1 : 0), 0);
@@ -1123,6 +1383,7 @@ export function buildOutsideRoad(
         : candidate.kind === 'mobil'
           ? 7.8 + Math.random() * 2.0
           : 6.4 + Math.random() * 1.4;
+    candidate.currentSpeed = candidate.speed;
     candidate.root.position.set(spawnX, ROAD_Y + 0.01, baseZ);
     candidate.root.rotation.y = laneDir === 1 ? 0 : Math.PI;
     candidate.root.visible = true;
@@ -1135,6 +1396,7 @@ export function buildOutsideRoad(
   seed.x = -14;
   seed.baseZ = LANE_EAST_Z;
   seed.speed = 6.8;
+  seed.currentSpeed = 6.8;
   seed.root.position.set(-14, ROAD_Y + 0.01, LANE_EAST_Z);
   seed.root.rotation.y = 0;
   seed.root.visible = true;
@@ -1142,6 +1404,7 @@ export function buildOutsideRoad(
   return {
     root,
     setLightingMood: applyLightingMood,
+    setWeather: applyWeather,
     setLowQuality(isLow: boolean) {
       lowQualityMode = isLow;
       for (let i = 0; i < pool.length; i += 1) {
@@ -1152,6 +1415,13 @@ export function buildOutsideRoad(
           }
         });
       }
+      if (isLow) {
+        warningPointLight.intensity = 0;
+        for (let i = 0; i < sprayPool.length; i += 1) {
+          sprayPool[i].life = 0;
+          sprayPool[i].mesh.visible = false;
+        }
+      }
       applyLightsToVehicles(lightsMode);
     },
     update(dt: number, elapsed: number, onVehiclePass?: (kind: RoadVehicleKind) => void) {
@@ -1159,6 +1429,55 @@ export function buildOutsideRoad(
       for (let i = 0; i < swayingCrowns.length; i += 1) {
         const c = swayingCrowns[i];
         c.obj.rotation.z = Math.sin(elapsed * 0.85 + c.phase) * 0.032;
+      }
+
+      // Gentle idle breathing for Satpam & Abang Ojek
+      guardNpc.root.position.y = 0.06 + Math.sin(elapsed * 1.9) * 0.012;
+      ojekNpc.root.position.y = 0.06 + Math.sin(elapsed * 1.7 + 1.4) * 0.012;
+
+      // Flashing yellow warning light near zebra cross (brighter & faster dusk/night/rain)
+      const isAlertMood =
+        lightsMode === 'night' || lightsMode === 'dusk_overcast' || currentWeather === 'hujan' || currentWeather === 'mendung';
+      const blinkRate = isAlertMood ? 2.1 : 1.15;
+      const blinkOn = Math.sin(elapsed * Math.PI * 2 * blinkRate) > 0;
+      warningBulbMat.emissiveIntensity = blinkOn ? (isAlertMood ? 2.8 : 1.1) : 0.12;
+      warningHaloMat.opacity = blinkOn ? (isAlertMood ? 0.24 : 0.06) : 0.0;
+      warningHalo.visible = blinkOn;
+      warningPointLight.intensity =
+        !lowQualityMode && blinkOn && isAlertMood ? 1.85 : 0;
+
+      // Update zebra cross pedestrians & check if anyone is on or stepping onto the crossing
+      let pedestrianOnCross = false;
+      for (let c = 0; c < crossers.length; c += 1) {
+        const cr = crossers[c];
+        if (!cr.active) {
+          cr.waitTimer -= dt;
+          if (cr.waitTimer <= 0) {
+            // Alternate crossing direction cleanly
+            cr.dir = cr.dir === 1 ? -1 : 1;
+            cr.z = cr.dir === 1 ? -17.75 : -9.65;
+            cr.npc.root.position.set(cr.x, 0.02, cr.z);
+            cr.npc.root.rotation.y = cr.dir === 1 ? 0 : Math.PI;
+            cr.npc.root.visible = true;
+            cr.active = true;
+          }
+          continue;
+        }
+        cr.z += cr.dir * cr.speed * dt;
+        cr.npc.root.position.set(cr.x, 0.02, cr.z);
+        const stride = Math.sin(elapsed * 6.5 + cr.phase) * 0.44;
+        cr.npc.leftLeg.rotation.x = stride;
+        cr.npc.rightLeg.rotation.x = -stride;
+        cr.npc.leftArm.rotation.x = -stride * 0.65;
+        cr.npc.rightArm.rotation.x = stride * 0.65;
+        if (cr.z >= -17.15 && cr.z <= -10.15) {
+          pedestrianOnCross = true;
+        }
+        if ((cr.dir === 1 && cr.z > -9.4) || (cr.dir === -1 && cr.z < -18.0)) {
+          cr.active = false;
+          cr.npc.root.visible = false;
+          cr.waitTimer = 10 + Math.random() * 14;
+        }
       }
 
       if (soundCooldown > 0) soundCooldown = Math.max(0, soundCooldown - dt);
@@ -1169,11 +1488,43 @@ export function buildOutsideRoad(
         spawnTimer = lowQualityMode ? 4.8 + Math.random() * 3.8 : 2.6 + Math.random() * 2.8;
       }
 
+      const isNight = lightsMode === 'night';
+      const isDusk = lightsMode === 'dusk_overcast';
+      const baseTailI = isNight ? 2.2 : isDusk ? 1.15 : 0.08;
+      sprayEmitAccum += dt;
+      const allowSpray = currentWeather === 'hujan' && !lowQualityMode;
+
       for (let i = 0; i < pool.length; i += 1) {
         const v = pool[i];
         if (!v.active) continue;
 
-        v.x += v.laneDir * v.speed * dt;
+        let targetSpeed = v.speed;
+        // 1. Yield to active pedestrian on zebra cross (x = 7.8)
+        if (pedestrianOnCross) {
+          const distToCross = v.laneDir === 1 ? ZEBRA_X - v.x : v.x - ZEBRA_X;
+          if (distToCross > 2.2 && distToCross < 7.6) {
+            targetSpeed = 0;
+          } else if (distToCross >= 7.6 && distToCross < 11.5) {
+            targetSpeed = Math.min(targetSpeed, v.speed * 0.42);
+          }
+        }
+        // 2. Maintain safe headway behind any vehicle ahead in the same lane
+        for (let j = 0; j < pool.length; j += 1) {
+          if (i === j) continue;
+          const other = pool[j];
+          if (!other.active || other.laneDir !== v.laneDir) continue;
+          const aheadDist = v.laneDir === 1 ? other.x - v.x : v.x - other.x;
+          if (aheadDist > 0 && aheadDist < 6.4) {
+            targetSpeed = Math.min(targetSpeed, aheadDist < 4.9 ? 0 : other.currentSpeed * 0.85);
+          }
+        }
+
+        const rate = targetSpeed < v.currentSpeed ? 6.5 : 3.2;
+        v.currentSpeed = THREE.MathUtils.damp(v.currentSpeed, targetSpeed, rate, dt);
+        const isBraking = targetSpeed < v.speed * 0.65;
+        v.taillightMat.emissiveIntensity = isBraking ? Math.max(baseTailI, 2.4) : baseTailI;
+
+        v.x += v.laneDir * v.currentSpeed * dt;
         // Gently follow the outer curve & slight hill rise beyond |x| > 26
         let extraZ = 0;
         let extraY = 0;
@@ -1188,13 +1539,18 @@ export function buildOutsideRoad(
         }
         v.root.position.set(v.x, ROAD_Y + 0.01 + extraY, v.baseZ + extraZ);
         v.root.rotation.y = (v.laneDir === 1 ? 0 : Math.PI) + extraRotY;
-        v.bodyTilt.position.y = Math.sin(elapsed * 16 + i) * 0.008;
+        v.bodyTilt.position.y = Math.sin(elapsed * 16 + i) * (v.currentSpeed > 1 ? 0.008 : 0.002);
 
         for (let w = 0; w < v.wheelMeshes.length; w += 1) {
-          v.wheelMeshes[w].rotation.z -= v.speed * dt * 2.8;
+          v.wheelMeshes[w].rotation.z -= v.currentSpeed * dt * 2.8;
         }
 
-        if (!v.soundFired && soundCooldown <= 0 && Math.abs(v.x) < 1.8) {
+        if (allowSpray && sprayEmitAccum > 0.055 && v.currentSpeed > 2.2 && absX < 28) {
+          const wheelZOff = v.kind === 'motor' ? 0 : 0.72;
+          spawnTireSpray(v.x - v.laneDir * 1.15, ROAD_Y + 0.12, v.baseZ + (Math.random() < 0.5 ? -wheelZOff : wheelZOff), v.laneDir);
+        }
+
+        if (!v.soundFired && soundCooldown <= 0 && Math.abs(v.x) < 1.8 && v.currentSpeed > 1.5) {
           v.soundFired = true;
           soundCooldown = 2.6;
           onVehiclePass?.(v.kind);
@@ -1203,6 +1559,27 @@ export function buildOutsideRoad(
         if (absX > SPAWN_X + 3) {
           v.active = false;
           v.root.visible = false;
+        }
+      }
+      if (sprayEmitAccum > 0.055) sprayEmitAccum = 0;
+
+      // Animate pooled rain tire spray droplets
+      if (allowSpray) {
+        for (let s = 0; s < sprayPool.length; s += 1) {
+          const p = sprayPool[s];
+          if (p.life <= 0) continue;
+          p.life += dt;
+          if (p.life >= p.maxLife) {
+            p.life = 0;
+            p.mesh.visible = false;
+            continue;
+          }
+          p.vy -= 4.2 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y = Math.max(ROAD_Y + 0.04, p.mesh.position.y + p.vy * dt);
+          p.mesh.position.z += p.vz * dt;
+          const sc = (1 - p.life / p.maxLife) * 1.1;
+          p.mesh.scale.setScalar(Math.max(0.05, sc));
         }
       }
     },

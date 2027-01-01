@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { InteractiveTarget } from '../types/game';
+import type { InteractiveTarget, WeatherType } from '../types/game';
 import type { WalkBounds } from './cameraController';
 import {
   createContactShadowTexture,
@@ -23,11 +23,17 @@ export interface FoodCourtRefs {
   walkBounds: WalkBounds;
   setNightMode: (isNight: boolean) => void;
   setLightingMood: (mood: OutdoorLightingMood) => void;
+  setWeather: (weather: WeatherType) => void;
+  setHourOfDay: (minutesFromMidnight: number) => void;
   setLowQuality: (isLow: boolean) => void;
   updateStationName: (name: string, code: string) => void;
   benchSeatPos: THREE.Vector3;
   benchSeatYaw: number;
+  roadsideBenchSeatPos: THREE.Vector3;
+  roadsideBenchSeatYaw: number;
   setOutdoorTableFood: (foodId: string | null) => void;
+  updateNoticeBoard: (text: string) => void;
+  triggerOutdoorCatHappy: () => void;
   update: (
     dt: number,
     elapsed: number,
@@ -689,6 +695,81 @@ export function buildOutsideFoodCourt(
   facade.add(returnProxy);
   tag(doorLeaf, 'return_door');
   tag(returnProxy, 'return_door');
+
+  // Editable Outdoor Notice Board ("PAPAN PENGUMUMAN") beside exit door
+  const noticeCanvas = document.createElement('canvas');
+  noticeCanvas.width = 512;
+  noticeCanvas.height = 320;
+  const noticeCtx = noticeCanvas.getContext('2d')!;
+  const drawNoticeBoard = (rawText: string) => {
+    const clean = (rawText || 'Kerja Santai Tetap Teliti').trim().slice(0, 60);
+    noticeCtx.fillStyle = '#f2e6cf';
+    noticeCtx.fillRect(0, 0, 512, 320);
+    noticeCtx.strokeStyle = '#6c492c';
+    noticeCtx.lineWidth = 14;
+    noticeCtx.strokeRect(7, 7, 498, 306);
+    noticeCtx.fillStyle = '#1e332b';
+    noticeCtx.fillRect(14, 14, 484, 58);
+    noticeCtx.fillStyle = '#e8c373';
+    noticeCtx.font = 'bold 26px sans-serif';
+    noticeCtx.textAlign = 'center';
+    noticeCtx.textBaseline = 'middle';
+    noticeCtx.fillText('PAPAN PENGUMUMAN STASIUN', 256, 44);
+    // Decorative push pins
+    noticeCtx.fillStyle = '#b85c3e';
+    noticeCtx.beginPath();
+    noticeCtx.arc(46, 98, 9, 0, Math.PI * 2);
+    noticeCtx.arc(466, 98, 9, 0, Math.PI * 2);
+    noticeCtx.fill();
+    // Wrap text cleanly up to 3 lines
+    noticeCtx.fillStyle = '#203029';
+    noticeCtx.font = 'bold 34px sans-serif';
+    const words = clean.split(/\s+/);
+    const lines: string[] = [];
+    let cur = '';
+    for (const w of words) {
+      const next = cur ? `${cur} ${w}` : w;
+      if (next.length > 18 && cur) {
+        lines.push(cur);
+        cur = w;
+      } else {
+        cur = next;
+      }
+    }
+    if (cur) lines.push(cur);
+    const shown = lines.slice(0, 3);
+    const startY = 176 - (shown.length - 1) * 24;
+    shown.forEach((ln, idx) => {
+      noticeCtx.fillText(ln, 256, startY + idx * 48);
+    });
+    noticeCtx.fillStyle = '#6e7366';
+    noticeCtx.font = 'bold 18px sans-serif';
+    noticeCtx.fillText('Ketuk papan untuk ubah pesan', 256, 276);
+  };
+  drawNoticeBoard('Kerja Santai Tetap Teliti');
+  const noticeTex = track(new THREE.CanvasTexture(noticeCanvas));
+  noticeTex.colorSpace = THREE.SRGBColorSpace;
+  noticeTex.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
+
+  const noticeGroup = new THREE.Group();
+  noticeGroup.position.set(1.68, 1.56, -0.32);
+  noticeGroup.rotation.y = Math.PI;
+  facade.add(noticeGroup);
+  addBox(noticeGroup, 1.24, 0.80, 0.06, darkWoodMat, 0, 0, 0, true, true);
+  const noticeFace = new THREE.Mesh(
+    track(new THREE.PlaneGeometry(1.12, 0.70)),
+    track(new THREE.MeshStandardMaterial({ map: noticeTex, roughness: 0.65 })),
+  );
+  noticeFace.position.z = 0.036;
+  noticeGroup.add(noticeFace);
+  const noticeProxy = new THREE.Mesh(
+    track(new THREE.BoxGeometry(1.38, 0.96, 0.28)),
+    track(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  noticeProxy.position.z = 0.08;
+  noticeGroup.add(noticeProxy);
+  tag(noticeFace, 'outdoor_notice_board');
+  tag(noticeProxy, 'outdoor_notice_board');
 
   // ==================== GEROBAK JAJAN (CILOK & ES TEH) ====================
   const jajanGroup = new THREE.Group();
@@ -1375,11 +1456,12 @@ export function buildOutsideFoodCourt(
     addBox(m, 0.08, 0.14, 0.03, steelMat, -0.24, 1.02, 0.36);
     addBox(m, 0.08, 0.14, 0.03, steelMat, 0.24, 1.02, 0.36);
     parkingGroup.add(m);
+    return m;
   };
   const bikeColors = [0x1c1f22, 0x7a2126, 0x223b5e, 0xeae6dc, 0x304a3d];
-  bikeColors.forEach((c, idx) => {
-    buildMotorcycle(c, -1.92 + idx * 0.96, ((idx % 3) - 1) * 0.04);
-  });
+  const parkedBikes: THREE.Group[] = bikeColors.map((c, idx) =>
+    buildMotorcycle(c, -1.92 + idx * 0.96, ((idx % 3) - 1) * 0.04),
+  );
 
   // Small parking sign
   const parkSignTex = track(createBannerTexture('PARKIR', 'KHUSUS MOTOR', '#1d3a30', '#f0cf78', maxAnisotropy));
@@ -1768,15 +1850,206 @@ export function buildOutsideFoodCourt(
     stallLights.push(pl);
   });
 
+  // ==================== FASE 4: BANGKU PINGGIR JALAN, KUCING KAMPUNG & GEROBAK ES KELAPA ====================
+  // 1. Roadside wooden/iron park bench facing the road (-Z) + 3-bin sorted trash station
+  const roadsideBenchGroup = new THREE.Group();
+  roadsideBenchGroup.position.set(-4.6, 0, -7.45);
+  roadsideBenchGroup.rotation.y = Math.PI; // Backrest toward plaza, open view toward street traffic
+  root.add(roadsideBenchGroup);
+  addContactShadow(roadsideBenchGroup, 0, 0, 2.0, 0.85);
+  // Slatted warm wood seat & backrest on dark cast-iron legs
+  addBox(roadsideBenchGroup, 1.75, 0.06, 0.44, darkWoodMat, 0, 0.45, 0, true);
+  addBox(roadsideBenchGroup, 1.75, 0.16, 0.05, woodMat, 0, 0.68, -0.2, true);
+  addBox(roadsideBenchGroup, 1.75, 0.16, 0.05, darkWoodMat, 0, 0.86, -0.22, true);
+  [-0.72, 0.72].forEach((lx) => {
+    addBox(roadsideBenchGroup, 0.06, 0.46, 0.42, steelMat, lx, 0.23, 0);
+    addBox(roadsideBenchGroup, 0.06, 0.48, 0.06, steelMat, lx, 0.68, -0.2);
+    addBox(roadsideBenchGroup, 0.06, 0.06, 0.34, steelMat, lx, 0.62, -0.02);
+  });
+  const roadsideBenchProxy = new THREE.Mesh(
+    track(new THREE.BoxGeometry(2.0, 1.15, 0.95)),
+    track(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  roadsideBenchProxy.position.y = 0.55;
+  roadsideBenchGroup.add(roadsideBenchProxy);
+  tag(roadsideBenchProxy, 'roadside_bench');
+
+  // 3-bin sorted recycling station beside the roadside park bench
+  const roadBins = new THREE.Group();
+  roadBins.position.set(-6.15, 0, -7.5);
+  root.add(roadBins);
+  [
+    { x: -0.34, body: 0x3b8c52, lid: 0x266337 }, // Organik (Hijau)
+    { x: 0, body: 0xdba538, lid: 0xa6791e }, // Anorganik (Kuning)
+    { x: 0.34, body: 0x2f6ba8, lid: 0x1e4a75 }, // Kertas/Residu (Biru)
+  ].forEach((b) => {
+    addContactShadow(roadBins, b.x, 0, 0.38, 0.38);
+    addBox(roadBins, 0.28, 0.58, 0.28, track(new THREE.MeshStandardMaterial({ color: b.body, roughness: 0.55 })), b.x, 0.29, 0, true);
+    addBox(roadBins, 0.32, 0.07, 0.32, track(new THREE.MeshStandardMaterial({ color: b.lid, roughness: 0.5 })), b.x, 0.62, 0);
+  });
+
+  // 2. Cute low-poly village cat (Kucing Kampung) sitting beside Gerobak Bakso & Mie Ayam
+  const outdoorCatGroup = new THREE.Group();
+  outdoorCatGroup.position.set(-3.85, 0, 1.05);
+  outdoorCatGroup.rotation.y = 0.85;
+  root.add(outdoorCatGroup);
+  addContactShadow(outdoorCatGroup, 0, 0, 0.58, 0.58);
+  const catFurOrange = track(new THREE.MeshStandardMaterial({ color: 0xd9873b, roughness: 0.85 }));
+  const catFurCream = track(new THREE.MeshStandardMaterial({ color: 0xf4ece0, roughness: 0.86 }));
+  const catNoseMat = track(new THREE.MeshStandardMaterial({ color: 0x3b2a24, roughness: 0.6 }));
+  // Body & chest patch
+  addBox(outdoorCatGroup, 0.22, 0.24, 0.34, catFurOrange, 0, 0.17, -0.02, true);
+  addBox(outdoorCatGroup, 0.16, 0.16, 0.06, catFurCream, 0, 0.16, 0.14);
+  // 4 paws
+  [[-0.07, 0.1], [0.07, 0.1], [-0.08, -0.13], [0.08, -0.13]].forEach(([px, pz]) => {
+    addBox(outdoorCatGroup, 0.065, 0.08, 0.075, catFurCream, px, 0.04, pz);
+  });
+  // Head group (slight twitch)
+  const catHeadGroup = new THREE.Group();
+  catHeadGroup.position.set(0, 0.34, 0.12);
+  outdoorCatGroup.add(catHeadGroup);
+  addBox(catHeadGroup, 0.19, 0.17, 0.17, catFurOrange, 0, 0, 0, true);
+  addBox(catHeadGroup, 0.11, 0.07, 0.04, catFurCream, 0, -0.03, 0.09);
+  addBox(catHeadGroup, 0.035, 0.025, 0.025, catNoseMat, 0, -0.015, 0.11);
+  // Eyes
+  addBox(catHeadGroup, 0.026, 0.032, 0.015, catNoseMat, -0.045, 0.025, 0.088);
+  addBox(catHeadGroup, 0.026, 0.032, 0.015, catNoseMat, 0.045, 0.025, 0.088);
+  // Ears
+  const earGeo = track(new THREE.ConeGeometry(0.042, 0.085, 4));
+  const earL = new THREE.Mesh(earGeo, catFurOrange);
+  earL.position.set(-0.06, 0.11, -0.01);
+  earL.rotation.z = 0.18;
+  catHeadGroup.add(earL);
+  const earR = new THREE.Mesh(earGeo, catFurCream);
+  earR.position.set(0.06, 0.11, -0.01);
+  earR.rotation.z = -0.18;
+  catHeadGroup.add(earR);
+  // Animated tail pivot
+  const catTailPivot = new THREE.Group();
+  catTailPivot.position.set(0, 0.16, -0.19);
+  outdoorCatGroup.add(catTailPivot);
+  addBox(catTailPivot, 0.045, 0.045, 0.28, catFurOrange, 0, 0.06, -0.12);
+  addBox(catTailPivot, 0.045, 0.12, 0.045, catFurCream, 0, 0.13, -0.24);
+  const catProxy = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.75, 0.72, 0.75)),
+    track(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  catProxy.position.y = 0.3;
+  outdoorCatGroup.add(catProxy);
+  tag(catProxy, 'outdoor_cat');
+  let outdoorCatHappyTimer = 0;
+
+  // 3. Seasonal sunny-midday drink pushcart: Es Kelapa Muda & Es Cincau
+  const kelapaGroup = new THREE.Group();
+  kelapaGroup.position.set(-3.7, 0, 3.25);
+  kelapaGroup.rotation.y = 0.55;
+  kelapaGroup.visible = false; // toggled dynamically by setWeather + setHourOfDay
+  root.add(kelapaGroup);
+  const kelapaGreenMat = track(new THREE.MeshStandardMaterial({ color: 0x3b7d48, roughness: 0.62 }));
+  const kelapaCreamMat = track(new THREE.MeshStandardMaterial({ color: 0xf2e9d6, roughness: 0.78 }));
+  const coconutMat = track(new THREE.MeshStandardMaterial({ color: 0x5c9c4a, roughness: 0.66 }));
+  const cincauMat = track(new THREE.MeshStandardMaterial({ color: 0x262925, roughness: 0.22, transparent: true, opacity: 0.85 }));
+  addContactShadow(kelapaGroup, 0, 0, 2.0, 1.15, 0.008);
+  addBox(kelapaGroup, 1.75, 0.88, 0.86, kelapaGreenMat, 0, 0.62, 0, true, true);
+  addBox(kelapaGroup, 1.82, 0.07, 0.94, kelapaCreamMat, 0, 1.09, 0, true, true);
+  addBox(kelapaGroup, 1.77, 0.14, 0.88, kelapaCreamMat, 0, 0.78, 0);
+  // Wheels & support legs
+  [-0.72, 0.72].forEach((wx) => {
+    const wh = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.24, 0.075, 12)), steelMat);
+    wh.rotation.x = Math.PI / 2;
+    wh.position.set(wx, 0.24, 0.42);
+    kelapaGroup.add(wh);
+    addBox(kelapaGroup, 0.07, 0.2, 0.07, steelMat, wx * 0.95, 0.1, -0.34);
+  });
+  // Stack of fresh green young coconuts on counter
+  [
+    [-0.45, 1.24, 0.06],
+    [-0.22, 1.24, 0.08],
+    [-0.33, 1.24, -0.14],
+    [-0.34, 1.41, 0.0],
+  ].forEach(([cx, cy, cz]) => {
+    const nut = new THREE.Mesh(track(new THREE.SphereGeometry(0.115, 10, 8)), coconutMat);
+    nut.position.set(cx, cy, cz);
+    nut.castShadow = true;
+    kelapaGroup.add(nut);
+  });
+  // Clear glass jug of Es Cincau & cup stack
+  const cincauJug = new THREE.Mesh(track(new THREE.CylinderGeometry(0.15, 0.14, 0.34, 12)), cincauMat);
+  cincauJug.position.set(0.35, 1.3, 0.04);
+  kelapaGroup.add(cincauJug);
+  const iceTop = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.155, 0.155, 0.03, 12)),
+    track(new THREE.MeshStandardMaterial({ color: 0xe6f2ee, roughness: 0.25 })),
+  );
+  iceTop.position.set(0.35, 1.48, 0.04);
+  kelapaGroup.add(iceTop);
+  // Umbrella canopy poles & striped roof
+  [[-0.82, -0.38], [0.82, -0.38], [-0.82, 0.38], [0.82, 0.38]].forEach(([px, pz]) => {
+    addBox(kelapaGroup, 0.05, 1.18, 0.05, steelMat, px, 1.66, pz);
+  });
+  for (let i = 0; i < 5; i += 1) {
+    addBox(
+      kelapaGroup,
+      0.4,
+      0.1,
+      1.2,
+      i % 2 === 0 ? kelapaGreenMat : kelapaCreamMat,
+      -0.8 + i * 0.4,
+      2.28,
+      0,
+      true,
+    );
+  }
+  const kelapaBannerTex = track(
+    createBannerTexture('ES KELAPA MUDA', 'Es Cincau · Segar Siang Terik', '#266134', '#f4d97c', maxAnisotropy),
+  );
+  const kelapaBanner = new THREE.Mesh(
+    track(new THREE.PlaneGeometry(1.62, 0.48)),
+    track(new THREE.MeshStandardMaterial({ map: kelapaBannerTex, roughness: 0.5 })),
+  );
+  kelapaBanner.position.set(0, 1.98, 0.42);
+  kelapaGroup.add(kelapaBanner);
+  const kelapaProxy = new THREE.Mesh(
+    track(new THREE.BoxGeometry(2.15, 2.5, 1.45)),
+    track(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  kelapaProxy.position.y = 1.2;
+  kelapaGroup.add(kelapaProxy);
+  tag(kelapaProxy, 'stall_kelapa');
+
+  let currentOutdoorWeather: WeatherType = 'cerah';
+  let currentOutdoorHour = 10;
+  const syncSeasonalKelapaVisibility = () => {
+    const isSunnyMidday =
+      currentOutdoorWeather === 'cerah' && currentOutdoorHour >= 10 && currentOutdoorHour < 16;
+    kelapaGroup.visible = isSunnyMidday;
+  };
+  const syncDynamicParking = (hour: number) => {
+    // Busy morning (7–10) & evening (16–19): 5 bikes; shoulder: 3–4; quiet midday/night: 2
+    const count =
+      (hour >= 7 && hour < 10) || (hour >= 16 && hour < 19)
+        ? 5
+        : hour === 6 || (hour >= 10 && hour < 11) || (hour >= 15 && hour < 16) || (hour >= 19 && hour < 21)
+          ? 3
+          : 2;
+    const order = [0, 2, 4, 1, 3]; // evenly spaced across parking bays first
+    order.forEach((bikeIdx, rank) => {
+      if (parkedBikes[bikeIdx]) {
+        parkedBikes[bikeIdx].visible = rank < count;
+      }
+    });
+  };
+  syncDynamicParking(currentOutdoorHour);
+
   // ==================== JALAN RAYA PINGGIR STASIUN & LALU LINTAS ====================
-  const roadside = buildOutsideRoad(root, maxAnisotropy, contactShadowGeo, contactShadowMat);
+  const roadside = buildOutsideRoad(root, maxAnisotropy, contactShadowGeo, contactShadowMat, tag);
 
   // Walk bounds in WORLD coordinates (offset by ORIGIN_Z)
   // minZ keeps player safely inside the courtyard curb so they never step into the road
   const walkBounds: WalkBounds = {
     minX: -8.3,
     maxX: 8.3,
-    minZ: ORIGIN_Z - 7.4,
+    minZ: ORIGIN_Z - 7.1,
     maxZ: ORIGIN_Z + 5.1,
     eyeY: 1.62,
     obstacles: [
@@ -1822,11 +2095,24 @@ export function buildOutsideFoodCourt(
     spawnYaw: 0, // Face -Z toward plaza & stalls
     benchSeatPos: new THREE.Vector3(-6.35, 1.02, ORIGIN_Z + 2.2),
     benchSeatYaw: -0.45,
+    roadsideBenchSeatPos: new THREE.Vector3(-4.6, 1.06, ORIGIN_Z - 7.15),
+    roadsideBenchSeatYaw: 0, // Face -Z straight across road traffic & zebra cross
     walkBounds,
     setNightMode(isNight: boolean) {
       applyLightingMood(isNight ? 'night' : 'day');
     },
     setLightingMood: applyLightingMood,
+    setWeather(weather: WeatherType) {
+      currentOutdoorWeather = weather;
+      roadside.setWeather(weather);
+      syncSeasonalKelapaVisibility();
+    },
+    setHourOfDay(minutesFromMidnight: number) {
+      const hr = Math.floor(minutesFromMidnight / 60);
+      currentOutdoorHour = hr;
+      syncDynamicParking(hr);
+      syncSeasonalKelapaVisibility();
+    },
     setLowQuality(isLow: boolean) {
       roadside.setLowQuality(isLow);
     },
@@ -1834,6 +2120,13 @@ export function buildOutsideFoodCourt(
       if (tableFoodBowlGroup) {
         tableFoodBowlGroup.visible = Boolean(foodId);
       }
+    },
+    updateNoticeBoard(text: string) {
+      drawNoticeBoard(text);
+      noticeTex.needsUpdate = true;
+    },
+    triggerOutdoorCatHappy() {
+      outdoorCatHappyTimer = 1.65;
     },
     update(
       dt: number,
@@ -1888,6 +2181,19 @@ export function buildOutsideFoodCourt(
       for (let i = 0; i < vendorBobs.length; i += 1) {
         const v = vendorBobs[i];
         v.obj.position.y = v.baseY + Math.sin(elapsed * 2.1 + v.phase) * 0.014;
+      }
+
+      // Village cat (Kucing Kampung) idle tail wag, head twitch & happy bounce when fed
+      if (outdoorCatHappyTimer > 0) {
+        outdoorCatHappyTimer = Math.max(0, outdoorCatHappyTimer - dt);
+        outdoorCatGroup.position.y = Math.abs(Math.sin(elapsed * 12)) * 0.085;
+        catTailPivot.rotation.y = Math.sin(elapsed * 14) * 0.45;
+        catHeadGroup.rotation.x = Math.sin(elapsed * 10) * 0.14;
+      } else {
+        outdoorCatGroup.position.y = Math.sin(elapsed * 2.4) * 0.008;
+        catTailPivot.rotation.y = Math.sin(elapsed * 3.1) * 0.24;
+        catHeadGroup.rotation.y = Math.sin(elapsed * 1.1) * 0.12;
+        catHeadGroup.rotation.x = Math.sin(elapsed * 1.9) * 0.03;
       }
 
       // Subtle queuing NPC idle motion (gentle breathing & micro weight shift)

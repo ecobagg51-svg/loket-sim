@@ -323,6 +323,27 @@ export function PhoneModal({
               </div>
             </div>
 
+            {/* Pengingat Tanggal Gajian (H-3 / H-1 / Hari Gajian) */}
+            {daysUntilPayday <= 3 && (
+              <div className="flex items-center gap-2.5 rounded-2xl border border-[#e8c373]/55 bg-[#2a2c1c] px-3 py-2 text-[11px] text-[#f9e7bc]">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#c58a2c] text-[#14201b]">
+                  <CalendarDays className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 leading-snug">
+                  <div className="font-bold text-[#ffe299]">
+                    {daysUntilPayday <= 0
+                      ? 'Hari Gajian Tiba!'
+                      : `Pengingat Gajian: H-${daysUntilPayday}`}
+                  </div>
+                  <div className="text-[10px] text-[#ded0aa]">
+                    {daysUntilPayday <= 0
+                      ? 'Slip gaji masuk otomatis ke M-Banking di akhir shift.'
+                      : 'Sebentar lagi tanggal 30 — atur jajan biar tetap aman ya.'}
+                  </div>
+                </div>
+              </div>
+            )}
+
             <PersonalBalanceAlert
               personalBalance={personalBalance}
               baseSalary={baseSalary}

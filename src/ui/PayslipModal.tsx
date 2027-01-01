@@ -51,11 +51,18 @@ export function PayslipModal({
           </div>
         </div>
 
-        <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#2b7352]/35 bg-[#e4f2eb] px-3 py-2 text-xs text-[#194732]">
-          <Landmark className="h-4 w-4 shrink-0 text-[#2b7352]" />
-          <span>
-            Otomatis cair ke <strong>M-Banking Mini</strong> di HP Pribadi.
+        <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-[#c58a2c]/55 bg-[#fbf1da] px-3 py-2.5 text-xs text-[#5d3f0d] shadow-inner">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#c58a2c] text-[#14201b] animate-bounce">
+            <Landmark className="h-4 w-4" />
           </span>
+          <div className="min-w-0 leading-snug">
+            <div className="font-bold uppercase tracking-wide text-[10px] text-[#8a5b11]">
+              Amplop Slip Gaji Masuk
+            </div>
+            <div>
+              Otomatis cair ke <strong>M-Banking Mini</strong> di HP Pribadi.
+            </div>
+          </div>
         </div>
 
         {payslip.promoted && (

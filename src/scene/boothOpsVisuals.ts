@@ -18,30 +18,47 @@ function createSmudgeCanvasTexture(): THREE.CanvasTexture {
   if (ctx) {
     ctx.clearRect(0, 0, 512, 256);
 
-    // Soft condensation / dust haze clusters around edges & center
+    // Subtle cool corner & outer-edge condensation mist (keeps center view readable)
+    const corners = [
+      { x: 0, y: 0, r: 195, a: 0.56 },
+      { x: 512, y: 0, r: 195, a: 0.56 },
+      { x: 0, y: 256, r: 185, a: 0.52 },
+      { x: 512, y: 256, r: 185, a: 0.52 },
+    ];
+    corners.forEach((c) => {
+      const cg = ctx.createRadialGradient(c.x, c.y, 12, c.x, c.y, c.r);
+      cg.addColorStop(0, `rgba(214, 228, 232, ${c.a})`);
+      cg.addColorStop(1, 'rgba(214, 228, 232, 0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Soft condensation / dust haze clusters around edges
     const patches = [
-      { x: 95, y: 78, r: 96, a: 0.48 },
-      { x: 256, y: 120, r: 125, a: 0.42 },
-      { x: 410, y: 92, r: 102, a: 0.48 },
-      { x: 165, y: 190, r: 88, a: 0.36 },
-      { x: 350, y: 185, r: 92, a: 0.38 },
+      { x: 95, y: 78, r: 96, a: 0.42 },
+      { x: 256, y: 120, r: 118, a: 0.24 },
+      { x: 410, y: 92, r: 102, a: 0.42 },
+      { x: 165, y: 190, r: 88, a: 0.34 },
+      { x: 350, y: 185, r: 92, a: 0.34 },
     ];
     patches.forEach((p) => {
       const grad = ctx.createRadialGradient(p.x, p.y, 6, p.x, p.y, p.r);
-      grad.addColorStop(0, `rgba(226, 224, 212, ${p.a})`);
-      grad.addColorStop(1, 'rgba(226, 224, 212, 0)');
+      grad.addColorStop(0, `rgba(226, 230, 226, ${p.a})`);
+      grad.addColorStop(1, 'rgba(226, 230, 226, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
     });
 
-    // Subtle rain streak speckles
-    ctx.fillStyle = 'rgba(240, 238, 228, 0.32)';
-    for (let i = 0; i < 42; i += 1) {
+    // Subtle rain droplet speckles
+    ctx.fillStyle = 'rgba(240, 244, 242, 0.34)';
+    for (let i = 0; i < 46; i += 1) {
       const sx = (i * 73) % 500 + 6;
       const sy = (i * 41) % 230 + 10;
-      ctx.fillRect(sx, sy, 2, 8 + (i % 10));
+      ctx.fillRect(sx, sy, 2, 7 + (i % 10));
     }
   }
   const tex = new THREE.CanvasTexture(canvas);

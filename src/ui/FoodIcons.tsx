@@ -25,6 +25,8 @@ const FOOD_BG_MAP: Record<string, string> = {
   kue_lapis_daerah: 'bg-[#f7e4df]',
   bakpia_wingko: 'bg-[#f6e9d2]',
   lumpia_petis: 'bg-[#f8e5d0]',
+  es_kelapa_muda: 'bg-[#e3f0e4]',
+  es_cincau: 'bg-[#efe6d8]',
 };
 
 function renderFoodSvg(id: string) {
@@ -271,6 +273,37 @@ function renderFoodSvg(id: string) {
           <rect x="18" y="38" width="32" height="10" rx="5" fill="#e6a847" stroke="#7a4812" strokeWidth="1.8" transform="rotate(-6 34 43)" />
           {/* Dark petis dipping sauce */}
           <ellipse cx="47" cy="28" rx="6" ry="3.5" fill="#3b2316" stroke="#7a5b48" strokeWidth="1.2" />
+        </svg>
+      );
+
+    case 'es_kelapa_muda':
+      return (
+        <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
+          <path d="M35 23l6-14" stroke="#d95443" strokeWidth="3.2" strokeLinecap="round" />
+          {/* Fresh green young coconut */}
+          <ellipse cx="31" cy="36" rx="19" ry="17" fill="#5b9c54" stroke="#2c5928" strokeWidth="2" />
+          <ellipse cx="31" cy="23" rx="13" ry="5.5" fill="#f5efe2" stroke="#5b9c54" strokeWidth="2.5" />
+          {/* Translucent coconut water & flesh curls */}
+          <ellipse cx="31" cy="23" rx="10" ry="3.6" fill="#d9f0ef" />
+          <path d="M24 23c3-2 7-1 10 0" fill="none" stroke="#fffdf8" strokeWidth="2.4" strokeLinecap="round" />
+          <rect x="26" y="21" width="5" height="5" rx="1" fill="#ffffff" opacity="0.75" transform="rotate(-12 28.5 23.5)" />
+          <ellipse cx="31" cy="54" rx="13" ry="3" fill="#b7cbb4" />
+        </svg>
+      );
+
+    case 'es_cincau':
+      return (
+        <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
+          <path d="M37 22l5-13" stroke="#2f7d4e" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M18 19h28l-3 35H21z" fill="#f2f6f2" stroke="#5b7569" strokeWidth="2" strokeLinejoin="round" />
+          {/* Coconut milk & palm sugar base */}
+          <path d="M19.8 25h24.4l-2.2 27H22z" fill="#ebe1cb" />
+          <path d="M21 41h22l-1 11H22z" fill="#9c5a28" opacity="0.82" />
+          {/* Black grass jelly cubes */}
+          <rect x="23" y="27" width="8" height="7" rx="1.6" fill="#232b26" transform="rotate(-10 27 30.5)" />
+          <rect x="33" y="29" width="8" height="7" rx="1.6" fill="#1e2421" transform="rotate(14 37 32.5)" />
+          <rect x="27" y="37" width="8" height="7" rx="1.6" fill="#2a332d" transform="rotate(5 31 40.5)" />
+          <rect x="23" y="35" width="5.5" height="5.5" rx="1" fill="#ffffff" opacity="0.65" />
         </svg>
       );
 

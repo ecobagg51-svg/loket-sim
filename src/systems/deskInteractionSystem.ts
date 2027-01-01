@@ -34,6 +34,7 @@ export const INTERACTIVE_LABELS: Record<InteractiveTarget, string> = {
   stall_jajan: 'Gerobak Jajan',
   stall_makan: 'Warung Makan',
   stall_bakso: 'Gerobak Bakso & Mie Ayam',
+  stall_kelapa: 'Gerobak Es Kelapa Muda',
   desk_trinket: 'Pajangan Meja',
   return_door: 'Masuk Kembali ke Loket',
   waste_bin: 'Tempat Sampah Kertas',
@@ -47,6 +48,10 @@ export const INTERACTIVE_LABELS: Record<InteractiveTarget, string> = {
   checkin_kiosk: 'Mesin Check-in Mandiri',
   route_map_board: 'Peta Jalur Kereta',
   rest_bench: 'Bangku Istirahat Luar',
+  roadside_bench: 'Bangku Taman Pinggir Jalan',
+  ojek_driver: 'Abang Ojek Pangkalan',
+  parking_guard: 'Satpam Parkir Stasiun',
+  outdoor_cat: 'Kucing Kampung Gerobak',
   window_blind: 'Tirai Kisi Jendela',
   queue_bell: 'Bel Panggil Berikutnya',
   printer_lid: 'Tutup Printer Tiket',
@@ -54,6 +59,7 @@ export const INTERACTIVE_LABELS: Record<InteractiveTarget, string> = {
   wall_clock: 'Jam Dinding Stasiun',
   ht_mute: 'Senyapkan Statik HT',
   desk_crumbs: 'Noda & Remah Meja',
+  outdoor_notice_board: 'Papan Pengumuman Luar',
 };
 
 export interface MiniTtsPuzzle {

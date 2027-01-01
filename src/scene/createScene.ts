@@ -78,7 +78,8 @@ export interface SceneController {
   triggerInkRefillAnim: () => void;
   setSleepingPassengerVisible: (visible: boolean) => void;
   setWindowBlindClosed: (closed: boolean) => void;
-  setSeatedOutdoor: (seated: boolean) => void;
+  setSeatedOutdoor: (seated: boolean, seat?: 'courtyard' | 'roadside') => void;
+  triggerOutdoorCatHappy: () => void;
   adjustZoom: (deltaFov: number) => void;
   resetZoom: () => void;
   triggerHandAction: () => void;
@@ -105,6 +106,7 @@ export interface SceneController {
   triggerTrinketInteraction: (trinketId?: DeskTrinketId | null) => void;
   getEquippedTrinketId: () => DeskTrinketId | null;
   setOutdoorTableFood: (foodId: FoodItemId | null) => void;
+  setOutdoorNoticeText: (text: string) => void;
   setScreensaverContext: (
     activeOrderPresent: boolean,
     modalOpen: boolean,
@@ -439,6 +441,7 @@ export function createStationScene(
           ? 'dusk_overcast'
           : 'day';
     foodCourt.setLightingMood(outdoorMood);
+    foodCourt.setHourOfDay(minutesFromMidnight);
 
     const zOffset = breakModeActive ? 42 : 0;
     sunLight.target.position.set(0, 0, zOffset);
@@ -629,6 +632,8 @@ export function createStationScene(
   const onPointerUp = (e: PointerEvent) => {
     const isClick = camCtrl.handlePointerUp(e);
     if (!isClick) return;
+    // Ignore stray pointerup events that originated on overlays/modals instead of the 3D canvas
+    if (e.target !== renderer.domElement) return;
     resetMonitorIdle();
 
     const rect = renderer.domElement.getBoundingClientRect();
@@ -1102,6 +1107,7 @@ export function createStationScene(
     setWeather(weather: WeatherType) {
       currentWeather = weather;
       weatherSys.setWeather(weather);
+      foodCourt.setWeather(weather);
       setTimeOfDay(timeOfDayMinutes);
     },
     setFanSpeed(speed: FanSpeed) {
@@ -1235,8 +1241,15 @@ export function createStationScene(
         setTimeOfDay(timeOfDayMinutes);
       }
     },
-    setSeatedOutdoor(seated: boolean) {
-      camCtrl.setSeated(seated, foodCourt.benchSeatPos, foodCourt.benchSeatYaw);
+    setSeatedOutdoor(seated: boolean, seat: 'courtyard' | 'roadside' = 'courtyard') {
+      if (seat === 'roadside') {
+        camCtrl.setSeated(seated, foodCourt.roadsideBenchSeatPos, foodCourt.roadsideBenchSeatYaw);
+      } else {
+        camCtrl.setSeated(seated, foodCourt.benchSeatPos, foodCourt.benchSeatYaw);
+      }
+    },
+    triggerOutdoorCatHappy() {
+      foodCourt.triggerOutdoorCatHappy();
     },
     adjustZoom(deltaFov: number) {
       camCtrl.adjustZoom(deltaFov);
@@ -1303,6 +1316,9 @@ export function createStationScene(
     },
     setOutdoorTableFood(foodId) {
       foodCourt.setOutdoorTableFood(foodId);
+    },
+    setOutdoorNoticeText(text: string) {
+      foodCourt.updateNoticeBoard(text);
     },
     setScreensaverContext(activeOrderPresent: boolean, modalOpen: boolean, clockLabel: string, stationName: string) {
       ssOrderActive = activeOrderPresent;

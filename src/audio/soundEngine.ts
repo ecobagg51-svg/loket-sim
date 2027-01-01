@@ -397,13 +397,62 @@ class SoundEngine {
     fan.start();
   }
 
-  /** Alunan musik prosedural 3 channel untuk radio meja mini */
+  /** Alunan musik prosedural 3 channel + 1 mode ambient kereta & hujan untuk radio meja mini */
   private startDeskRadioLoop(): void {
     if (this.radioTimer !== null) return;
     const preset = getRadioChannel(this.radioChannel);
     this.radioTimer = window.setInterval(() => {
       if (!this.radioOn || !this.ctx || !this.radioGain || this.ctx.state !== 'running') return;
       const now = this.ctx.currentTime;
+
+      if (preset.isAmbientOnly) {
+        // Gentle continuous soft rain bed burst (overlaps smoothly every 360ms)
+        const rainLen = Math.floor(this.ctx.sampleRate * 0.42);
+        const rainBuf = this.ctx.createBuffer(1, rainLen, this.ctx.sampleRate);
+        const rd = rainBuf.getChannelData(0);
+        for (let i = 0; i < rainLen; i += 1) {
+          const env = Math.sin((i / rainLen) * Math.PI);
+          rd[i] = (Math.random() * 2 - 1) * env * 0.36;
+        }
+        const rainSrc = this.ctx.createBufferSource();
+        rainSrc.buffer = rainBuf;
+        const rainBp = this.ctx.createBiquadFilter();
+        rainBp.type = 'bandpass';
+        rainBp.frequency.value = 1150;
+        rainBp.Q.value = 0.55;
+        const rainGain = this.ctx.createGain();
+        rainGain.gain.value = 0.14;
+        rainSrc.connect(rainBp);
+        rainBp.connect(rainGain);
+        rainGain.connect(this.radioGain);
+        rainSrc.start(now);
+
+        // Rhythmic distant rail clack-clack (jegleg-jegleg) with no musical pitch melody
+        const beat = this.radioStep % 4;
+        if (beat === 0 || beat === 1) {
+          const clackLen = Math.floor(this.ctx.sampleRate * 0.055);
+          const clackBuf = this.ctx.createBuffer(1, clackLen, this.ctx.sampleRate);
+          const cd = clackBuf.getChannelData(0);
+          for (let i = 0; i < clackLen; i += 1) {
+            cd[i] = (Math.random() * 2 - 1) * Math.exp((-i / clackLen) * 5.2);
+          }
+          const clackSrc = this.ctx.createBufferSource();
+          clackSrc.buffer = clackBuf;
+          const clackLp = this.ctx.createBiquadFilter();
+          clackLp.type = 'lowpass';
+          clackLp.frequency.value = beat === 0 ? 340 : 275;
+          const clackGain = this.ctx.createGain();
+          clackGain.gain.value = beat === 0 ? 0.32 : 0.24;
+          clackSrc.connect(clackLp);
+          clackLp.connect(clackGain);
+          clackGain.connect(this.radioGain);
+          clackSrc.start(now + (beat === 0 ? 0.0 : 0.08));
+        }
+
+        this.radioStep += 1;
+        return;
+      }
+
       const chordIdx = Math.floor(this.radioStep / 4) % preset.chords.length;
       const noteIdx = this.radioStep % 4;
       const freq = preset.chords[chordIdx][noteIdx];

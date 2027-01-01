@@ -69,7 +69,7 @@ const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 
-const DRAG_THRESHOLD_PX = 10;
+const DRAG_THRESHOLD_PX = 8;
 
 /**
  * Mengatur kamera loket 360° free-look (di pandangan Depan),
