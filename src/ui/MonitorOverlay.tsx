@@ -117,7 +117,7 @@ export function MonitorOverlay({
   ticketPrinted,
   ticketStamped,
   hasPassenger,
-  orderAssistMode = 'suggest',
+  orderAssistMode = 'auto',
   textSize = 'normal',
   monitorRebooting = false,
   rebootProgress = 0,
@@ -139,9 +139,7 @@ export function MonitorOverlay({
   const eventMod = activeEvent?.priceModifierPercent ?? 0;
   const showHints = Boolean(order) && orderAssistMode === 'suggest';
   const seatTargetQty =
-    order && (order.serviceType === 'ticket' || order.serviceType === 'reschedule')
-      ? order.quantity
-      : draft.quantity;
+    order && order.serviceType === 'ticket' ? order.quantity : draft.quantity;
 
   // Reset to primary tab whenever a new passenger arrives
   useEffect(() => {
@@ -394,11 +392,11 @@ export function MonitorOverlay({
       className={`pointer-events-auto fixed left-1/2 z-20 flex w-[calc(100%-1.25rem)] max-w-md -translate-x-1/2 flex-col animate-panel-in rounded-2xl border-2 border-[#c58a2c]/60 bg-[#182c24] text-[#f4efe4] shadow-2xl landscape:w-[calc(100%-11.5rem)] landscape:max-w-lg lg:landscape:w-[calc(100%-1.5rem)] lg:landscape:max-w-xl ${
         tutorialDockedTop
           ? order
-            ? 'top-[176px] max-h-[calc(100dvh-15.1rem)] sm:top-[164px] sm:max-h-[calc(100dvh-14.4rem)] landscape:top-[158px] landscape:max-h-[calc(100dvh-10.4rem)] lg:landscape:top-[164px] lg:landscape:max-h-[calc(100dvh-14.6rem)]'
-            : 'top-[116px] max-h-[calc(100dvh-11.5rem)] landscape:top-[112px] landscape:max-h-[calc(100dvh-7.8rem)] lg:landscape:max-h-[calc(100dvh-11.5rem)]'
+            ? 'top-[176px] max-h-[calc(100dvh-17.25rem)] sm:top-[164px] sm:max-h-[calc(100dvh-16.5rem)] landscape:top-[158px] landscape:max-h-[calc(100dvh-12.5rem)] lg:landscape:top-[164px] lg:landscape:max-h-[calc(100dvh-14.6rem)]'
+            : 'top-[116px] max-h-[calc(100dvh-13.5rem)] landscape:top-[112px] landscape:max-h-[calc(100dvh-9.8rem)] lg:landscape:max-h-[calc(100dvh-11.5rem)]'
           : order
-            ? 'top-[114px] max-h-[calc(100dvh-11.25rem)] sm:top-[106px] sm:max-h-[calc(100dvh-10.75rem)] landscape:top-[104px] landscape:max-h-[calc(100dvh-7rem)] lg:landscape:top-[106px] lg:landscape:max-h-[calc(100dvh-11rem)]'
-            : 'top-14 max-h-[calc(100dvh-7.75rem)] landscape:top-14 landscape:max-h-[calc(100dvh-4.25rem)] lg:landscape:max-h-[calc(100dvh-7.75rem)]'
+            ? 'top-[114px] max-h-[calc(100dvh-13.25rem)] sm:top-[106px] sm:max-h-[calc(100dvh-12.75rem)] landscape:top-[104px] landscape:max-h-[calc(100dvh-9.1rem)] lg:landscape:top-[106px] lg:landscape:max-h-[calc(100dvh-11rem)]'
+            : 'top-14 max-h-[calc(100dvh-9.75rem)] landscape:top-14 landscape:max-h-[calc(100dvh-6.35rem)] lg:landscape:max-h-[calc(100dvh-7.75rem)]'
       }`}
     >
       {/* Fixed Header */}
@@ -1353,7 +1351,7 @@ export function MonitorOverlay({
       <div className="space-y-2 border-t border-[#f4efe4]/15 bg-[#13221d] px-3.5 py-2.5 rounded-b-2xl">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            {serviceType === 'ticket' || serviceType === 'reschedule' ? (
+            {serviceType === 'ticket' ? (
               <>
                 <div className="min-w-0">
                   <div className="text-[10px] text-[#a7b5ae]">Nomor Kursi</div>
@@ -1380,9 +1378,11 @@ export function MonitorOverlay({
               <div className="text-[11px] text-[#b9c6bf]">
                 {serviceType === 'refund'
                   ? 'Cetak bukti batal'
-                  : serviceType === 'upgrade'
-                    ? `Selisih ${order?.existingTrainClass} → ${draft.targetUpgradeClass}`
-                    : 'Cetak struk isi saldo'}
+                  : serviceType === 'reschedule'
+                    ? 'Cetak tiket jadwal baru'
+                    : serviceType === 'upgrade'
+                      ? `Selisih ${order?.existingTrainClass} → ${draft.targetUpgradeClass}`
+                      : 'Cetak struk isi saldo'}
               </div>
             )}
           </div>

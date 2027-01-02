@@ -1,4 +1,5 @@
-import { IdCard } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, IdCard } from 'lucide-react';
 import type { PassengerOrder, QrisStatus, TextSizeMode } from '../types/game';
 import { formatCategoryLabel, formatRupiah } from '../systems/ticketSystem';
 import { formatSeatRequirementLabel } from '../systems/seatMapSystem';
@@ -11,6 +12,7 @@ interface ActiveOrderBannerProps {
   qrisStatus: QrisStatus;
   textSize?: TextSizeMode;
   onInspectIdCard?: () => void;
+  onHeightChange?: (heightPx: number) => void;
 }
 
 export function ActiveOrderBanner({
@@ -19,8 +21,30 @@ export function ActiveOrderBanner({
   qrisStatus,
   textSize = 'normal',
   onInspectIdCard,
+  onHeightChange,
 }: ActiveOrderBannerProps) {
   const isLarge = textSize === 'large';
+  const [collapsed, setCollapsed] = useState(false);
+  const sectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setCollapsed(false);
+  }, [order.id]);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || !onHeightChange) return;
+    const report = () => {
+      onHeightChange(Math.ceil(el.getBoundingClientRect().height));
+    };
+    report();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(report);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+    };
+  }, [onHeightChange, collapsed, order.id, textSize]);
   const payText =
     order.serviceType === 'wrong_counter'
       ? 'Salah Antre'
@@ -197,10 +221,11 @@ export function ActiveOrderBanner({
 
   return (
     <section
+      ref={sectionRef}
       aria-label="Ringkasan pesanan penumpang aktif"
-      className="pointer-events-auto fixed top-12 left-0 right-0 z-30 border-b-2 border-[#c58a2c] bg-[#f4efe4] px-2.5 py-1.5 text-[#182620] shadow-md sm:px-4"
+      className="pointer-events-auto fixed top-12 left-0 right-0 z-30 border-b-2 border-[#c58a2c] bg-[#f4efe4] px-2.5 py-1 text-[#182620] shadow-md sm:px-4"
     >
-      <div className="mx-auto flex max-w-4xl items-center justify-between gap-2">
+      <div className="mx-auto flex max-w-4xl items-center justify-between gap-1.5 sm:gap-2">
         <div className="min-w-0 flex-1 space-y-0.5">
           <div
             className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-tight ${
@@ -209,23 +234,38 @@ export function ActiveOrderBanner({
           >
             {renderPrimaryRow()}
           </div>
-          {renderSecondaryRow()}
+          {!collapsed && renderSecondaryRow()}
         </div>
 
-        {order.idCard && onInspectIdCard && (
+        <div className="flex shrink-0 items-center gap-1">
+          {order.idCard && onInspectIdCard && (
+            <button
+              type="button"
+              onClick={onInspectIdCard}
+              className={`flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors active:scale-95 ${
+                idVerified
+                  ? 'bg-[#2b7352] text-[#f4efe4]'
+                  : 'bg-[#1e332b] text-[#e8c373] hover:bg-[#2b483d]'
+              }`}
+            >
+              <IdCard className="h-3.5 w-3.5 shrink-0" />
+              <span>{idVerified ? 'Kartu OK' : 'Cek Kartu'}</span>
+            </button>
+          )}
           <button
             type="button"
-            onClick={onInspectIdCard}
-            className={`flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg px-2 text-[10px] font-bold transition-colors ${
-              idVerified
-                ? 'bg-[#2b7352] text-[#f4efe4]'
-                : 'bg-[#1e332b] text-[#e8c373] hover:bg-[#2b483d]'
-            }`}
+            onClick={() => setCollapsed((v) => !v)}
+            aria-label={collapsed ? 'Perluas ringkasan pesanan' : 'Ciutkan ringkasan pesanan'}
+            aria-expanded={!collapsed}
+            className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-[#1e332b]/15 bg-[#e8decb] text-[#1e332b] hover:bg-[#ddd0b8] active:scale-95"
           >
-            <IdCard className="h-3.5 w-3.5 shrink-0" />
-            <span>{idVerified ? 'Kartu OK' : 'Cek Kartu'}</span>
+            {collapsed ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronUp className="h-4 w-4" />
+            )}
           </button>
-        )}
+        </div>
       </div>
     </section>
   );

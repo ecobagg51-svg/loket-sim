@@ -77,25 +77,29 @@ export function buildCoachLayout(
   const coachNum = 1 + Math.floor(rand() * 3);
   const coachCode = `${getCoachPrefix(trainClass)}-${coachNum}`;
 
-  // Reserve a guaranteed solvable zone based on the passenger's request
+  // Reserve a guaranteed solvable zone for all requested requirements independently
   const reserved = new Set<string>();
   const needsFacing = requirements.includes('facing');
   const needsToilet = requirements.includes('near_toilet');
   const needsOutlet = requirements.includes('near_outlet');
   const needsAwayFromDoor = requirements.includes('away_from_door');
+  const needsAdjacent = requirements.includes('adjacent');
 
   if (needsFacing) {
-    // Rows 2-3 left or right block
-    const cols: SeatCol[] = neededCount <= 4 ? ['A', 'B'] : ['A', 'B', 'C'];
-    [2, 3].forEach((r) => cols.forEach((c) => reserved.add(`${r}${c}`)));
-  } else if (needsToilet) {
+    const cols: SeatCol[] = neededCount <= 2 ? ['A', 'B'] : SEAT_COLS;
+    const facingRows = needsToilet ? [4, 5] : [2, 3];
+    facingRows.forEach((r) => cols.forEach((c) => reserved.add(`${r}${c}`)));
+  }
+  if (needsToilet) {
     [5, 6].forEach((r) => SEAT_COLS.forEach((c) => reserved.add(`${r}${c}`)));
-  } else if (needsOutlet) {
+    if (needsAwayFromDoor) {
+      SEAT_COLS.forEach((c) => reserved.add(`4${c}`));
+    }
+  }
+  if (needsOutlet) {
     [3, 5].forEach((r) => SEAT_COLS.forEach((c) => reserved.add(`${r}${c}`)));
-  } else if (needsAwayFromDoor) {
-    [3, 4].forEach((r) => SEAT_COLS.forEach((c) => reserved.add(`${r}${c}`)));
-  } else {
-    // Always keep row 3 & 4 mostly open for comfortable group/adjacent picking
+  }
+  if (needsAwayFromDoor || needsAdjacent || reserved.size === 0) {
     [3, 4].forEach((r) => SEAT_COLS.forEach((c) => reserved.add(`${r}${c}`)));
   }
 
@@ -239,56 +243,180 @@ export function pickSuggestedSeats(
   requirements: SeatRequirement[] = [],
 ): string[] {
   const open = layout.seats.filter((s) => !s.occupied);
-  if (open.length === 0) return [];
+  if (open.length === 0 || count <= 0) return [];
 
+  const targetCount = Math.min(count, open.length);
   const needsFacing = requirements.includes('facing');
-  if (needsFacing) {
-    for (const [rA, rB] of layout.facingPairs) {
-      const pairSeats = open
-        .filter((s) => s.row === rA || s.row === rB)
-        .sort((a, b) => a.col.localeCompare(b.col) || a.row - b.row);
-      if (pairSeats.length >= count) {
-        return pairSeats.slice(0, count).map((s) => s.id);
+  const needsAdjacent = requirements.includes('adjacent');
+  const needsOutlet = requirements.includes('near_outlet');
+  const needsToilet = requirements.includes('near_toilet');
+  const needsAwayFromDoor = requirements.includes('away_from_door');
+  const needsForward = requirements.includes('forward');
+
+  const pool = needsAwayFromDoor ? open.filter((s) => !s.nearDoor) : open;
+  const workingPool = pool.length >= targetCount ? pool : open;
+
+  const scoreSeat = (seat: CoachSeat): number => {
+    let sc = 0;
+    if (needsOutlet && seat.hasOutlet) sc += 8;
+    if (needsToilet && seat.nearToilet) sc += 8;
+    if (needsAwayFromDoor && !seat.nearDoor) sc += 8;
+    if (needsForward && layout.direction === 'maju' && seat.row <= 4) sc += 2;
+    if (seat.row === 3 || seat.row === 4) sc += 1;
+    return sc;
+  };
+
+  const candidates: string[][] = [];
+  const pushUnique = (seats: CoachSeat[]) => {
+    if (seats.length !== targetCount) return;
+    const ids = seats.map((s) => s.id);
+    if (new Set(ids).size === targetCount) {
+      candidates.push(ids);
+    }
+  };
+
+  if (needsFacing && targetCount >= 2) {
+    const orderedPairs = needsToilet
+      ? [...layout.facingPairs].sort((a, b) => (b.includes(5) ? 1 : 0) - (a.includes(5) ? 1 : 0))
+      : layout.facingPairs;
+
+    for (const [rA, rB] of orderedPairs) {
+      for (const reverseCols of [false, true]) {
+        const pairSeats = workingPool
+          .filter((s) => s.row === rA || s.row === rB)
+          .sort((a, b) => {
+            const ca = SEAT_COLS.indexOf(a.col);
+            const cb = SEAT_COLS.indexOf(b.col);
+            const colOrder = reverseCols ? cb - ca : ca - cb;
+            return colOrder || a.row - b.row;
+          });
+        if (pairSeats.length >= targetCount) {
+          const seatsA = pairSeats.filter((s) => s.row === rA);
+          const seatsB = pairSeats.filter((s) => s.row === rB);
+          if (seatsA.length > 0 && seatsB.length > 0) {
+            const chosen: CoachSeat[] = [seatsA[0], seatsB[0]];
+            for (const s of pairSeats) {
+              if (chosen.length >= targetCount) break;
+              if (!chosen.some((c) => c.id === s.id)) {
+                chosen.push(s);
+              }
+            }
+            pushUnique(chosen);
+          }
+        }
       }
     }
   }
 
-  const scored = [...open].sort((a, b) => {
-    const score = (seat: CoachSeat) => {
-      let sc = 0;
-      if (requirements.includes('near_outlet') && seat.hasOutlet) sc += 4;
-      if (requirements.includes('near_toilet') && seat.nearToilet) sc += 4;
-      if (requirements.includes('away_from_door') && !seat.nearDoor) sc += 4;
-      if (seat.row === 3 || seat.row === 4) sc += 1;
-      return sc;
-    };
-    const diff = score(b) - score(a);
+  if (needsAdjacent && targetCount > 1) {
+    const preferredRows = Array.from(
+      new Set([
+        ...(needsToilet ? [5, 6] : []),
+        ...(needsOutlet ? [3, 5, 1] : []),
+        ...(needsAwayFromDoor ? [3, 4, 2, 5] : []),
+        3,
+        4,
+        2,
+        5,
+        1,
+        6,
+      ]),
+    );
+
+    for (const r of preferredRows) {
+      const rowSeats = workingPool
+        .filter((s) => s.row === r)
+        .sort((a, b) => SEAT_COLS.indexOf(a.col) - SEAT_COLS.indexOf(b.col));
+      if (rowSeats.length >= targetCount) {
+        for (let start = 0; start <= rowSeats.length - targetCount; start += 1) {
+          const slice = rowSeats.slice(start, start + targetCount);
+          const contiguous = slice.every(
+            (s, idx) =>
+              idx === 0 ||
+              SEAT_COLS.indexOf(s.col) - SEAT_COLS.indexOf(slice[idx - 1].col) === 1,
+          );
+          if (contiguous) pushUnique(slice);
+        }
+        pushUnique(rowSeats.slice(0, targetCount));
+      }
+    }
+
+    const rowPairs: Array<[number, number]> = needsToilet
+      ? [
+          [4, 5],
+          [5, 6],
+          [3, 4],
+          [2, 3],
+          [1, 2],
+        ]
+      : [
+          [3, 4],
+          [4, 5],
+          [2, 3],
+          [5, 6],
+          [1, 2],
+        ];
+    for (const [r1, r2] of rowPairs) {
+      for (const reverseCols of [false, true]) {
+        const pair = workingPool
+          .filter((s) => s.row === r1 || s.row === r2)
+          .sort((a, b) => {
+            const ca = SEAT_COLS.indexOf(a.col);
+            const cb = SEAT_COLS.indexOf(b.col);
+            const colOrder = reverseCols ? cb - ca : ca - cb;
+            return colOrder || a.row - b.row;
+          });
+        if (pair.length >= targetCount) {
+          pushUnique(pair.slice(0, targetCount));
+        }
+      }
+    }
+  }
+
+  const scoredPool = [...workingPool].sort((a, b) => {
+    const diff = scoreSeat(b) - scoreSeat(a);
     if (diff !== 0) return diff;
     return a.row - b.row || a.col.localeCompare(b.col);
   });
+  const pointPick: CoachSeat[] = [];
+  if (needsOutlet) {
+    const outletSeat = scoredPool.find((s) => s.hasOutlet && !pointPick.includes(s));
+    if (outletSeat) pointPick.push(outletSeat);
+  }
+  if (needsToilet) {
+    const toiletSeat = scoredPool.find((s) => s.nearToilet && !pointPick.includes(s));
+    if (toiletSeat) pointPick.push(toiletSeat);
+  }
+  for (const s of scoredPool) {
+    if (pointPick.length >= targetCount) break;
+    if (!pointPick.includes(s)) pointPick.push(s);
+  }
+  pushUnique(pointPick);
+  pushUnique(scoredPool.slice(0, targetCount));
 
-  if (requirements.includes('adjacent') && count > 1) {
-    // Prefer contiguous seats starting from best scored seat
-    const rows = [3, 4, 2, 5, 1, 6];
-    for (const r of rows) {
-      const rowOpen = open.filter((s) => s.row === r).sort((a, b) => a.col.localeCompare(b.col));
-      if (rowOpen.length >= count) {
-        return rowOpen.slice(0, count).map((s) => s.id);
-      }
+  let bestCandidate: string[] =
+    candidates[0] ?? scoredPool.slice(0, targetCount).map((s) => s.id);
+  let bestMissingCount = Number.POSITIVE_INFINITY;
+  let bestScoreSum = -1;
+
+  for (const cand of candidates) {
+    const res = validateSeatSelection(cand, layout, targetCount, requirements);
+    const scoreSum = cand.reduce((sum, id) => {
+      const seat = open.find((s) => s.id === id);
+      return sum + (seat ? scoreSeat(seat) : 0);
+    }, 0);
+    if (res.ok) {
+      return cand;
     }
-    // Split across two adjacent rows
-    for (let r = 2; r < COACH_ROWS; r += 1) {
-      const pair = open.filter((s) => s.row === r || s.row === r + 1);
-      if (pair.length >= count) {
-        const sorted = pair.sort((a, b) => {
-          const ca = SEAT_COLS.indexOf(a.col);
-          const cb = SEAT_COLS.indexOf(b.col);
-          return ca - cb || a.row - b.row;
-        });
-        return sorted.slice(0, count).map((s) => s.id);
-      }
+    if (
+      res.missing.length < bestMissingCount ||
+      (res.missing.length === bestMissingCount && scoreSum > bestScoreSum)
+    ) {
+      bestMissingCount = res.missing.length;
+      bestScoreSum = scoreSum;
+      bestCandidate = cand;
     }
   }
 
-  return scored.slice(0, count).map((s) => s.id);
+  return bestCandidate;
 }

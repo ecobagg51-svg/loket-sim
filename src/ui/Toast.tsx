@@ -4,9 +4,10 @@ import type { FeedbackMessage } from '../types/game';
 interface ToastProps {
   feedback: FeedbackMessage | null;
   hasOrderBanner: boolean;
+  bannerBottomPx?: number;
 }
 
-export function Toast({ feedback, hasOrderBanner }: ToastProps) {
+export function Toast({ feedback, hasOrderBanner, bannerBottomPx }: ToastProps) {
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
@@ -25,6 +26,7 @@ export function Toast({ feedback, hasOrderBanner }: ToastProps) {
       key={feedback.id}
       role="status"
       aria-live="polite"
+      style={hasOrderBanner && bannerBottomPx ? { top: `${bannerBottomPx}px` } : undefined}
       className={`pointer-events-none fixed right-2.5 z-40 w-[min(18.5rem,calc(100vw-1.25rem))] rounded-xl border px-3 py-2 text-left shadow-lg transition-opacity duration-200 landscape:right-24 lg:landscape:right-3 ${
         hasOrderBanner
           ? 'top-[114px] sm:top-[106px] landscape:top-[104px] lg:landscape:top-[106px]'

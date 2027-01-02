@@ -4,6 +4,10 @@ import { formatRupiah } from '../systems/ticketSystem';
 interface ClosingBalanceModalProps {
   open: boolean;
   expectedCash: number;
+  cashRevenue?: number;
+  qrisRevenue?: number;
+  grossRevenue?: number;
+  refundTotal?: number;
   shiftLabel: string;
   passengersServed: number;
   onConfirm: (countedCash: number) => void;
@@ -13,6 +17,10 @@ interface ClosingBalanceModalProps {
 export function ClosingBalanceModal({
   open,
   expectedCash,
+  cashRevenue,
+  qrisRevenue = 0,
+  grossRevenue,
+  refundTotal = 0,
   shiftLabel,
   passengersServed,
   onConfirm,
@@ -33,15 +41,18 @@ export function ClosingBalanceModal({
   const counted = Math.max(0, parseInt(countedInput.replace(/\D/g, ''), 10) || 0);
   const diff = counted - expectedCash;
   const isMatch = diff === 0;
+  const netCash = cashRevenue ?? expectedCash;
+  const totalShiftRevenue =
+    cashRevenue !== undefined ? cashRevenue + qrisRevenue : (grossRevenue ?? expectedCash + refundTotal) - refundTotal;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d1814]/88 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d1814]/88 p-2.5 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Setoran Kas Akhir Shift"
     >
-      <div className="w-full max-w-md rounded-2xl border border-[#c58a2c]/50 bg-[#15241e] p-5 text-[#f4efe4] shadow-2xl">
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#c58a2c]/50 bg-[#15241e] p-4 text-[#f4efe4] shadow-2xl sm:p-5">
         <div className="mb-3 flex items-start justify-between gap-2">
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#e8c468]">
@@ -56,7 +67,7 @@ export function ClosingBalanceModal({
             <button
               type="button"
               onClick={onCancel}
-              className="min-h-[40px] min-w-[40px] rounded-xl border border-[#3a594c] bg-[#1e332b] text-sm font-bold text-[#efe6d4] active:scale-95"
+              className="min-h-[44px] min-w-[44px] rounded-xl border border-[#3a594c] bg-[#1e332b] text-sm font-bold text-[#efe6d4] active:scale-95"
               aria-label="Tutup"
             >
               ×
@@ -65,11 +76,37 @@ export function ClosingBalanceModal({
         </div>
 
         <div className="space-y-3 rounded-xl border border-[#2f4d41] bg-[#1e332b] p-3.5">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-[#c7d3cc]">Laporan Sistem Komputer</span>
-            <span className="font-mono font-bold text-[#e8c468]">
-              {formatRupiah(expectedCash)}
-            </span>
+          <div className="space-y-1.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[#c7d3cc]">Total Tunai (Kas Laci)</span>
+              <span className="font-mono font-bold tabular-nums text-[#e8c468]">
+                {formatRupiah(netCash)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[#c7d3cc]">Total QRIS</span>
+              <span className="font-mono font-semibold tabular-nums text-[#efe6d4]">
+                {formatRupiah(qrisRevenue)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className={refundTotal > 0 ? 'text-[#f0a894]' : 'text-[#c7d3cc]'}>
+                Potongan Refund
+              </span>
+              <span
+                className={`font-mono font-semibold tabular-nums ${
+                  refundTotal > 0 ? 'text-[#f0a894]' : 'text-[#c7d3cc]'
+                }`}
+              >
+                {refundTotal > 0 ? `-${formatRupiah(refundTotal)}` : formatRupiah(0)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-t border-[#2f4d41] pt-1.5 text-sm">
+              <span className="font-semibold text-[#efe6d4]">Total Pendapatan Shift</span>
+              <span className="font-mono font-bold tabular-nums text-[#84d99f]">
+                {formatRupiah(totalShiftRevenue)}
+              </span>
+            </div>
           </div>
 
           <div className="border-t border-[#2f4d41] pt-3">

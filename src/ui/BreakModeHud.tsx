@@ -70,34 +70,33 @@ export function BreakModeHud({
 
   return (
     <>
-      {/* Top-center compact break timer chip (below TopBar h-12) */}
-      <div className="pointer-events-none fixed left-1/2 top-14 z-30 -translate-x-1/2">
-        <div className="flex items-center gap-2 rounded-full border border-[#c58a2c]/70 bg-[#15241e]/95 px-3.5 py-1.5 text-xs font-bold text-[#f4efe4] shadow-lg">
-          <span className="h-2 w-2 rounded-full bg-[#e6c17d]" />
-          <span>Istirahat · {formatBreakRemaining(remainingMinutes)}</span>
+      {/* Top break bar (below TopBar h-12): single flex row prevents 360px portrait overlap */}
+      <div className="pointer-events-none fixed inset-x-3 top-14 z-30 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-[#c58a2c]/70 bg-[#15241e]/95 px-3 py-1.5 text-[11px] font-bold text-[#f4efe4] shadow-lg sm:gap-2 sm:px-3.5 sm:text-xs">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-[#e6c17d]" />
+          <span className="truncate">Istirahat · {formatBreakRemaining(remainingMinutes)}</span>
         </div>
-      </div>
 
-      {/* Compact Photo Booth & Return to Booth controls */}
-      <div className="fixed right-3 top-14 z-30 flex items-center gap-2">
-        {onOpenPhotoBooth && (
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {onOpenPhotoBooth && (
+            <button
+              type="button"
+              onClick={onOpenPhotoBooth}
+              aria-label="Mode Photo Booth"
+              title="Mode Photo Booth"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#e8c373]/70 bg-[#15241e]/95 text-[#e8c373] shadow-lg active:scale-95"
+            >
+              <Camera className="h-5 w-5" />
+            </button>
+          )}
           <button
             type="button"
-            onClick={onOpenPhotoBooth}
-            aria-label="Mode Photo Booth"
-            title="Mode Photo Booth"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#e8c373]/70 bg-[#15241e]/95 text-[#e8c373] shadow-lg active:scale-95"
+            onClick={onExitBreak}
+            className="min-h-[44px] whitespace-nowrap rounded-xl border border-[#c58a2c]/80 bg-[#1e332b] px-3 text-xs font-bold text-[#f4efe4] shadow-lg active:scale-95 sm:px-3.5"
           >
-            <Camera className="h-5 w-5" />
+            Kembali ke Loket
           </button>
-        )}
-        <button
-          type="button"
-          onClick={onExitBreak}
-          className="min-h-[44px] rounded-xl border border-[#c58a2c]/80 bg-[#1e332b] px-3.5 text-xs font-bold text-[#f4efe4] shadow-lg active:scale-95"
-        >
-          Kembali ke Loket
-        </button>
+        </div>
       </div>
 
       {/* Bottom-left Virtual Joystick (blocks pointer events from rotating camera) */}

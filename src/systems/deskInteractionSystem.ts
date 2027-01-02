@@ -13,8 +13,8 @@ export const INTERACTIVE_LABELS: Record<InteractiveTarget, string> = {
   desk_radio: 'Radio Meja Mini',
   lost_item: 'Barang Tertinggal',
   gift_snack: 'Oleh-oleh Pelanggan',
-  coffee: 'Kopi Tubruk Hangat',
-  water_bottle: 'Botol Air Minum',
+  coffee: 'Kopi/Teh Meja (Gratis)',
+  water_bottle: 'Botol Air Putih (Gratis)',
   newspaper: 'Koran Pagi & TTS',
   tissue_box: 'Kotak Tisu Kaca',
   calculator: 'Kalkulator Mini',
@@ -39,7 +39,7 @@ export const INTERACTIVE_LABELS: Record<InteractiveTarget, string> = {
   return_door: 'Masuk Kembali ke Loket',
   waste_bin: 'Tempat Sampah Kertas',
   failed_ticket: 'Kertas Gagal Cetak',
-  thermos: 'Termos Air Panas',
+  thermos: 'Termos Air Panas (Gratis)',
   sticky_note: 'Sticky Note Monitor',
   wall_switch: 'Sakelar Lampu Dinding',
   cheat_sheet: 'Buku Kode & Tarif',
@@ -198,15 +198,14 @@ const LOW_PRIORITY_TARGETS = new Set<InteractiveTarget>([
   'waste_bin',
 ]);
 
-/** Pilih target interaktif paling akurat dari daftar hasil Raycaster */
-export function pickPrioritizedHit(
-  hits: Array<{
+/** Pilih target interaktif sekaligus intersection Raycaster-nya paling akurat */
+export function pickPrioritizedIntersection<
+  T extends {
     distance: number;
     object: { visible: boolean; parent: unknown; userData: Record<string, unknown> };
-  }>,
-): InteractiveTarget | null {
-  let firstVisible: { target: InteractiveTarget; dist: number } | null = null;
-  let bestSmall: { target: InteractiveTarget; dist: number } | null = null;
+  },
+>(hits: T[]): { target: InteractiveTarget; hit: T } | null {
+  let firstVisible: { target: InteractiveTarget; hit: T; dist: number } | null = null;
 
   for (let i = 0; i < hits.length; i += 1) {
     const h = hits[i];
@@ -215,22 +214,29 @@ export function pickPrioritizedHit(
     if (!t) continue;
 
     if (!firstVisible) {
-      firstVisible = { target: t, dist: h.distance };
+      firstVisible = { target: t, hit: h, dist: h.distance };
     }
     if (t === 'personal_locker' && h.distance - firstVisible.dist <= 0.5) {
-      return 'personal_locker';
+      return { target: 'personal_locker', hit: h };
     }
     if (!LOW_PRIORITY_TARGETS.has(t)) {
-      if (!bestSmall) {
-        bestSmall = { target: t, dist: h.distance };
-      }
       // If a small desk prop is near the front hit (within 0.42 m), prioritize it!
       if (firstVisible && h.distance - firstVisible.dist <= 0.42) {
-        return t;
+        return { target: t, hit: h };
       }
       break;
     }
   }
 
-  return firstVisible?.target ?? null;
+  return firstVisible ? { target: firstVisible.target, hit: firstVisible.hit } : null;
+}
+
+/** Pilih target interaktif paling akurat dari daftar hasil Raycaster */
+export function pickPrioritizedHit(
+  hits: Array<{
+    distance: number;
+    object: { visible: boolean; parent: unknown; userData: Record<string, unknown> };
+  }>,
+): InteractiveTarget | null {
+  return pickPrioritizedIntersection(hits)?.target ?? null;
 }

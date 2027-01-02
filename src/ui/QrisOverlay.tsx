@@ -5,6 +5,8 @@ import { formatRupiah } from '../systems/ticketSystem';
 interface QrisOverlayProps {
   order: PassengerOrder | null;
   status: QrisStatus;
+  shiftCashRevenue?: number;
+  shiftQrisRevenue?: number;
   onClose: () => void;
   tutorialDockedTop?: boolean;
 }
@@ -12,10 +14,13 @@ interface QrisOverlayProps {
 export function QrisOverlay({
   order,
   status,
+  shiftCashRevenue = 0,
+  shiftQrisRevenue = 0,
   onClose,
   tutorialDockedTop = false,
 }: QrisOverlayProps) {
   const isQrisOrder = order?.paymentMethod === 'qris';
+  const shiftTotalRevenue = shiftCashRevenue + shiftQrisRevenue;
 
   return (
     <section
@@ -23,11 +28,11 @@ export function QrisOverlay({
       className={`pointer-events-auto fixed left-1/2 z-20 w-[calc(100%-1.5rem)] max-w-xs -translate-x-1/2 overflow-y-auto animate-panel-in rounded-2xl border-2 border-[#c58a2c]/60 bg-[#f4efe4] p-4 text-[#182620] shadow-2xl landscape:max-w-sm ${
         tutorialDockedTop
           ? order
-            ? 'top-[176px] max-h-[calc(100dvh-15.1rem)] sm:top-[164px] sm:max-h-[calc(100dvh-14.4rem)] landscape:top-[158px] landscape:max-h-[calc(100dvh-10.4rem)] lg:landscape:top-[164px] lg:landscape:max-h-[calc(100dvh-14.6rem)]'
-            : 'top-[116px] max-h-[calc(100dvh-11.5rem)] landscape:top-[112px] landscape:max-h-[calc(100dvh-7.8rem)] lg:landscape:max-h-[calc(100dvh-11.5rem)]'
+            ? 'top-[176px] max-h-[calc(100dvh-17.25rem)] sm:top-[164px] sm:max-h-[calc(100dvh-16.5rem)] landscape:top-[158px] landscape:max-h-[calc(100dvh-12.5rem)] lg:landscape:top-[164px] lg:landscape:max-h-[calc(100dvh-14.6rem)]'
+            : 'top-[116px] max-h-[calc(100dvh-13.5rem)] landscape:top-[112px] landscape:max-h-[calc(100dvh-9.8rem)] lg:landscape:max-h-[calc(100dvh-11.5rem)]'
           : order
-            ? 'top-[114px] max-h-[calc(100dvh-11.25rem)] sm:top-[106px] sm:max-h-[calc(100dvh-10.75rem)] landscape:top-[104px] landscape:max-h-[calc(100dvh-7rem)] lg:landscape:top-[106px] lg:landscape:max-h-[calc(100dvh-11rem)]'
-            : 'top-14 max-h-[calc(100dvh-7.75rem)] landscape:top-14 landscape:max-h-[calc(100dvh-4.25rem)] lg:landscape:max-h-[calc(100dvh-7.75rem)]'
+            ? 'top-[114px] max-h-[calc(100dvh-13.25rem)] sm:top-[106px] sm:max-h-[calc(100dvh-12.75rem)] landscape:top-[104px] landscape:max-h-[calc(100dvh-9.1rem)] lg:landscape:top-[106px] lg:landscape:max-h-[calc(100dvh-11rem)]'
+            : 'top-14 max-h-[calc(100dvh-9.75rem)] landscape:top-14 landscape:max-h-[calc(100dvh-6.35rem)] lg:landscape:max-h-[calc(100dvh-7.75rem)]'
       }`}
     >
       <div className="flex items-center justify-between border-b border-[#1e332b]/12 pb-2">
@@ -43,6 +48,25 @@ export function QrisOverlay({
         >
           <X className="h-4 w-4" />
         </button>
+      </div>
+
+      {/* Real-time Shift QRIS & Total Revenue Pill */}
+      <div className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-lg border border-[#1e332b]/12 bg-[#ebe2cf] px-2.5 py-1 text-[11px] text-[#3e4e47]">
+        <span className="whitespace-nowrap">
+          QRIS Shift:{' '}
+          <strong className="font-mono tabular-nums text-[#182620]">
+            {formatRupiah(shiftQrisRevenue)}
+          </strong>
+        </span>
+        <span aria-hidden="true" className="text-[#1e332b]/30">
+          |
+        </span>
+        <span className="whitespace-nowrap">
+          Total Shift:{' '}
+          <strong className="font-mono tabular-nums text-[#2b7352]">
+            {formatRupiah(shiftTotalRevenue)}
+          </strong>
+        </span>
       </div>
 
       {!isQrisOrder || !order ? (

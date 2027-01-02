@@ -9,6 +9,7 @@ import {
   createPrintedTicketTexture,
   createRestSignTexture,
   createRupiahBillTexture,
+  createWallAoTexture,
   drawDeskCalendarCanvas,
   drawMonitorCanvas,
   drawMonitorScreensaverCanvas,
@@ -16,13 +17,14 @@ import {
   drawQueueDisplayCanvas,
   drawScheduleBoardCanvas,
   drawStationSignCanvas,
+  getSharedContactShadowTexture,
   unregisterPbrMaterial,
 } from './textures';
 import type {
   AnnualEvent,
   CalendarInfo,
-  CatCoat,
   CustomizationState,
+  DeskTrinketState,
   InteractiveTarget,
   LostItemType,
   QrisStatus,
@@ -104,6 +106,7 @@ export interface BoothRefs {
   triggerClockWobble: () => void;
   triggerCalendarWobble: () => void;
   setHtMutedVisual: (muted: boolean) => void;
+  setCoffeeCupFilled: (filled: boolean) => void;
   animateBoothExtras: (dt: number, elapsed: number, fanSpeed: number, coffeeWarmth: number) => void;
   setBoothVisible: (visible: boolean) => void;
   dispose: () => void;
@@ -115,6 +118,7 @@ export function buildStationBooth(
   scene: THREE.Scene,
   maxAnisotropy: number,
   initialCalendar: CalendarInfo,
+  onTrinketStateChange?: (state: DeskTrinketState) => void,
 ): BoothRefs {
   const disposables: Array<{ dispose: () => void }> = [];
   const track = <T extends { dispose: () => void }>(item: T): T => {
@@ -174,27 +178,27 @@ export function buildStationBooth(
   );
   const wallGreenMat = trackPbr(
     createPbrStandardMaterial('light_oak', maxAnisotropy, {
-      color: 0xf7ebd6,
+      color: 0xeee1cb,
       repeatX: 2,
       repeatY: 1,
-      metalness: 0.02,
-      bumpScale: 0.006,
-      lowRoughness: 0.58,
+      metalness: 0.0,
+      bumpScale: 0.0055,
+      lowRoughness: 0.62,
     }),
   );
   const wallCreamMat = trackPbr(
     createPbrStandardMaterial('warm_plaster', maxAnisotropy, {
-      color: 0xfdf8f0,
+      color: 0xf5ede0,
       repeatX: 2,
       repeatY: 2,
       metalness: 0.0,
-      bumpScale: 0.004,
-      lowRoughness: 0.88,
+      bumpScale: 0.0035,
+      lowRoughness: 0.92,
     }),
   );
   const ceilingMat = trackPbr(
     createPbrStandardMaterial('warm_plaster', maxAnisotropy, {
-      color: 0xf6efe4,
+      color: 0xede3d3,
       repeatX: 2,
       repeatY: 2,
       metalness: 0.0,
@@ -204,62 +208,62 @@ export function buildStationBooth(
   );
   const woodMat = trackPbr(
     createPbrStandardMaterial('light_oak', maxAnisotropy, {
-      color: 0xffffff,
+      color: 0xf8eedf,
       repeatX: 2,
       repeatY: 1,
-      metalness: 0.04,
-      bumpScale: 0.007,
-      lowRoughness: 0.48,
+      metalness: 0.02,
+      bumpScale: 0.006,
+      lowRoughness: 0.56,
     }),
   );
   const darkWoodMat = trackPbr(
     createPbrStandardMaterial('dark_oak', maxAnisotropy, {
-      color: 0xffffff,
+      color: 0xf2e8da,
       repeatX: 2,
       repeatY: 1,
-      metalness: 0.05,
-      bumpScale: 0.007,
-      lowRoughness: 0.44,
+      metalness: 0.03,
+      bumpScale: 0.006,
+      lowRoughness: 0.52,
     }),
   );
   const brassMat = trackPbr(
     createPbrStandardMaterial('brushed_metal', maxAnisotropy, {
-      color: 0xe3b966,
+      color: 0xdcb365,
       repeatX: 1,
       repeatY: 1,
-      metalness: 0.86,
-      bumpScale: 0.004,
-      lowRoughness: 0.28,
+      metalness: 0.72,
+      bumpScale: 0.0035,
+      lowRoughness: 0.30,
     }),
   );
   const steelDarkMat = trackPbr(
     createPbrStandardMaterial('brushed_metal', maxAnisotropy, {
-      color: 0x455250,
+      color: 0x3b4442,
       repeatX: 1,
       repeatY: 1,
-      metalness: 0.68,
-      bumpScale: 0.005,
+      metalness: 0.62,
+      bumpScale: 0.0045,
       lowRoughness: 0.38,
     }),
   );
   const pillarGreenMat = trackPbr(
     createPbrStandardMaterial('brushed_metal', maxAnisotropy, {
-      color: 0x325a4c,
+      color: 0x335548,
       repeatX: 1,
       repeatY: 2,
-      metalness: 0.32,
-      bumpScale: 0.005,
-      lowRoughness: 0.42,
+      metalness: 0.25,
+      bumpScale: 0.0045,
+      lowRoughness: 0.46,
     }),
   );
   const rubberMat = trackPbr(
     createPbrStandardMaterial('matte_rubber', maxAnisotropy, {
-      color: 0xffffff,
+      color: 0xf4eee6,
       repeatX: 2,
       repeatY: 1,
-      metalness: 0.02,
+      metalness: 0.0,
       bumpScale: 0.006,
-      lowRoughness: 0.9,
+      lowRoughness: 0.92,
     }),
   );
   const glassMat = track(
@@ -295,6 +299,37 @@ export function buildStationBooth(
     return mesh;
   };
 
+  // Shared lightweight radial contact shadow (desktop & booth grounding, zero shadow-map cost)
+  const deskShadowTex = getSharedContactShadowTexture();
+  const deskShadowGeo = track(new THREE.PlaneGeometry(1, 1));
+  const deskShadowMat = track(
+    new THREE.MeshBasicMaterial({
+      map: deskShadowTex,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
+  const addContactShadow = (
+    parent: THREE.Object3D,
+    w: number,
+    d: number,
+    x = 0,
+    z = 0,
+    y = 0.0028,
+  ) => {
+    const sh = new THREE.Mesh(deskShadowGeo, deskShadowMat);
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.set(x, y, z);
+    sh.scale.set(w, d, 1);
+    sh.renderOrder = 1;
+    parent.add(sh);
+    return sh;
+  };
+
   // ==================== BOOTH INTERIOR ====================
   const booth = new THREE.Group();
   scene.add(booth);
@@ -325,6 +360,34 @@ export function buildStationBooth(
   addBox(booth, 0.92, 0.08, 0.04, darkWoodMat, -1.32, 0.04, 1.83, false, true);
   addBox(booth, 1.56, 0.08, 0.04, darkWoodMat, 1.00, 0.04, 1.83, false, true);
   addBox(booth, 3.56, 0.08, 0.04, darkWoodMat, 0, 0.04, -0.72, false, true);
+
+  // Subtle ceiling cornice trims for cozy architectural framing
+  addBox(booth, 0.06, 0.055, 2.66, darkWoodMat, -1.75, 2.725, 0.555, false, false);
+  addBox(booth, 0.06, 0.055, 2.66, darkWoodMat, 1.75, 2.725, 0.555, false, false);
+  addBox(booth, 3.62, 0.055, 0.06, darkWoodMat, 0, 2.725, 1.83, false, false);
+  addBox(booth, 3.62, 0.055, 0.06, darkWoodMat, 0, 2.725, -0.72, false, false);
+
+  // Lightweight vertical wall AO darkening gradients (subtle depth at floor & ceiling seams)
+  const wallAoMat = track(
+    new THREE.MeshBasicMaterial({
+      map: createWallAoTexture(),
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
+  const addWallAo = (w: number, h: number, x: number, y: number, z: number, rotY: number) => {
+    const p = new THREE.Mesh(track(new THREE.PlaneGeometry(w, h)), wallAoMat);
+    p.position.set(x, y, z);
+    p.rotation.y = rotY;
+    booth.add(p);
+  };
+  addWallAo(2.58, 1.8, -1.77, 1.86, 0.555, Math.PI / 2);
+  addWallAo(2.58, 1.8, 1.77, 1.86, 0.555, -Math.PI / 2);
+  addWallAo(3.56, 1.8, 0, 1.86, 1.84, Math.PI);
 
   // Front Wall around window opening (opening: x=-1.05..1.05, y=0.96..2.02)
   addBox(booth, 3.8, 0.96, 0.16, wallGreenMat, 0, 0.48, -0.82, true, true);
@@ -435,10 +498,10 @@ export function buildStationBooth(
   addBox(lampGroup, 1.15, 0.05, 0.16, steelDarkMat, 0, 0.02, 0);
   const boothLampMaterial = track(
     new THREE.MeshStandardMaterial({
-      color: 0xfff7e2,
-      emissive: 0xffe4aa,
-      emissiveIntensity: 0.7,
-      roughness: 0.25,
+      color: 0xfff1dc,
+      emissive: 0xffd9a0,
+      emissiveIntensity: 0.65,
+      roughness: 0.28,
     }),
   );
   const tubeGeo = track(new THREE.CylinderGeometry(0.026, 0.026, 1.05, 10));
@@ -1328,9 +1391,10 @@ export function buildStationBooth(
   lampShade.rotation.x = 0.25;
   deskLampGroup.add(lampShade);
 
-  const deskLampLight = new THREE.PointLight(0xffcb78, 0, 2.8, 1.5);
+  const deskLampLight = new THREE.PointLight(0xffbe70, 0, 2.9, 2.0);
   deskLampLight.position.set(0, 0.24, 0.08);
   deskLampGroup.add(deskLampLight);
+  addContactShadow(deskLampGroup, 0.26, 0.26, 0, 0, 0.0028);
 
   const lampHitProxy = new THREE.Mesh(
     track(new THREE.CylinderGeometry(0.14, 0.14, 0.38, 10)),
@@ -1340,11 +1404,27 @@ export function buildStationBooth(
   deskLampGroup.add(lampHitProxy);
   tagClickable(lampHitProxy, 'desk_lamp');
 
+  // Lightweight contact shadows under hero desk equipment (grounded even in Low graphics mode)
+  addContactShadow(booth, 0.56, 0.30, -0.74, -0.38, DESK_TOP_Y + 0.0028); // Monitor
+  addContactShadow(booth, 0.34, 0.26, -0.34, -0.56, DESK_TOP_Y + 0.0028); // Printer
+  addContactShadow(booth, 0.16, 0.16, 0.36, -0.66, DESK_TOP_Y + 0.0028); // Queue bell
+  addContactShadow(booth, 0.24, 0.18, 0.26, -0.38, DESK_TOP_Y + 0.0028); // Stamp & ink pad
+  addContactShadow(booth, 0.44, 0.32, 0.92, -0.24, DESK_TOP_Y + 0.0028); // Cash drawer
+  addContactShadow(booth, 0.20, 0.18, 0.64, -0.62, DESK_TOP_Y + 0.0028); // QRIS stand
+  addContactShadow(booth, 0.18, 0.18, -1.08, -0.14, DESK_TOP_Y + 0.0028); // Coffee mug
+  addContactShadow(booth, 0.22, 0.18, 1.34, -0.36, DESK_TOP_Y + 0.0028); // Desk calendar
+  addContactShadow(booth, 0.26, 0.30, -1.26, 0.02, DESK_TOP_Y + 0.0028); // Shift logbook
+  addContactShadow(booth, 0.14, 0.14, 0.68, 0.03, DESK_TOP_Y + 0.0028); // HT radio
+  addContactShadow(booth, 0.26, 0.18, 0.92, -0.62, DESK_TOP_Y + 0.0028); // Desk radio
+  addContactShadow(booth, 0.18, 0.16, -1.00, -0.66, DESK_TOP_Y + 0.0028); // Photo frame
+  addContactShadow(booth, 0.16, 0.16, -0.24, -0.66, DESK_TOP_Y + 0.0028); // Desk mic
+
   // 2. Pot Kaktus Mini (decor_cactus)
   const cactusGroup = new THREE.Group();
   cactusGroup.position.set(1.24, DESK_TOP_Y, -0.10);
   cactusGroup.visible = false;
   booth.add(cactusGroup);
+  addContactShadow(cactusGroup, 0.19, 0.19, 0, 0, 0.0028);
 
   const miniPotMat = track(new THREE.MeshStandardMaterial({ color: 0xb15f42, roughness: 0.85 }));
   const miniPot = new THREE.Mesh(
@@ -2023,7 +2103,13 @@ export function buildStationBooth(
   scene.add(stationCatRig.root);
 
   const personalVisuals = buildPersonalBoothVisuals(booth, DESK_TOP_Y, tagClickable);
-  const deskProps = buildDeskProps(booth, DESK_TOP_Y, maxAnisotropy, tagClickable);
+  const deskProps = buildDeskProps(
+    booth,
+    DESK_TOP_Y,
+    maxAnisotropy,
+    tagClickable,
+    onTrinketStateChange,
+  );
 
   // ==================== 360° BACK WALL INTERIOR (BEHIND PLAYER) ====================
   // 1. Pintu Keluar Loket (center-left of back wall, z = 1.85)
@@ -2507,6 +2593,12 @@ export function buildStationBooth(
       htMuteCapMat.color.setHex(muted ? 0xc24938 : 0x34d399);
       htMuteCapMat.emissive.setHex(muted ? 0x7f1d1d : 0x2b7352);
       htMuteBtn.position.y = muted ? 0.008 : 0.013;
+    },
+    setCoffeeCupFilled(filled: boolean) {
+      liquid.visible = filled;
+      if (!filled) {
+        coffeeSteam.visible = false;
+      }
     },
     animateBoothExtras(dt: number, elapsed: number, fanSpeed: number, coffeeWarmth: number) {
       if (calFlipAnim > 0) {

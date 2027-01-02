@@ -26,6 +26,7 @@ interface TopBarProps {
   calendar: CalendarInfo;
   currentMinutes: number;
   balance: number;
+  shiftTotalRevenue?: number;
   ticketsSold: number;
   weather: WeatherType;
   mood: number;
@@ -53,6 +54,7 @@ export function TopBar({
   calendar,
   currentMinutes,
   balance,
+  shiftTotalRevenue,
   ticketsSold,
   weather,
   mood,
@@ -141,6 +143,13 @@ export function TopBar({
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
+        <span
+          title="Total Pendapatan Shift saat ini (Tunai + QRIS)"
+          className="hidden font-mono text-xs font-semibold tabular-nums text-[#9ce5bf] whitespace-nowrap landscape:inline lg:hidden mr-1"
+        >
+          Shift {formatRupiah(shiftTotalRevenue ?? balance)}
+        </span>
+
         <div className="hidden items-center gap-2 text-xs tabular-nums lg:flex mr-1">
           <span className="text-[#d8d0c0] whitespace-nowrap">Energi {mood}%</span>
           <span aria-hidden="true" className="text-[#f4efe4]/35">
@@ -150,8 +159,11 @@ export function TopBar({
           <span aria-hidden="true" className="text-[#f4efe4]/35">
             ·
           </span>
-          <span className="font-mono font-semibold text-[#efe6d4] whitespace-nowrap">
-            {formatRupiah(balance)}
+          <span
+            title="Total Pendapatan Shift saat ini (Tunai + QRIS)"
+            className="font-mono font-semibold text-[#9ce5bf] whitespace-nowrap"
+          >
+            Shift {formatRupiah(shiftTotalRevenue ?? balance)}
           </span>
         </div>
 

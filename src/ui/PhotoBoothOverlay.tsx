@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Camera, X } from 'lucide-react';
 import type { PhotoFilterId } from '../types/game';
 import { PHOTO_FILTERS, getPhotoFilterDef } from '../systems/collectionSystem';
@@ -17,11 +17,27 @@ export function PhotoBoothOverlay({
   onClose,
 }: PhotoBoothOverlayProps) {
   const [flash, setFlash] = useState(false);
+  const flashTimerRef = useRef<number | null>(null);
   const activeDef = getPhotoFilterDef(selectedFilter);
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const handleShutter = () => {
     setFlash(true);
-    window.setTimeout(() => setFlash(false), 180);
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+    }
+    flashTimerRef.current = window.setTimeout(() => {
+      flashTimerRef.current = null;
+      setFlash(false);
+    }, 180);
     onSnap(selectedFilter);
   };
 

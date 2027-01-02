@@ -12,6 +12,7 @@ import { buildDeskTrinkets, type DeskTrinketRefs } from './deskTrinketBuilder';
 import {
   createPbrStandardMaterial,
   createRestSignTexture,
+  getSharedContactShadowTexture,
   unregisterPbrMaterial,
 } from './textures';
 
@@ -171,6 +172,7 @@ export function buildDeskProps(
   deskTopY: number,
   maxAnisotropy: number,
   tagClickable: (obj: THREE.Object3D, target: InteractiveTarget) => void,
+  onTrinketStateChange?: (state: DeskTrinketState) => void,
 ): DeskPropsRefs {
   const disposables: Array<{ dispose: () => void }> = [];
   const track = <T extends { dispose: () => void }>(item: T): T => {
@@ -226,46 +228,69 @@ export function buildDeskProps(
 
   const woodMat = trackPbr(
     createPbrStandardMaterial('light_oak', maxAnisotropy, {
-      color: 0xf7e7ce,
+      color: 0xf4e6cf,
       repeatX: 1,
       repeatY: 1,
-      metalness: 0.03,
-      bumpScale: 0.006,
+      metalness: 0.02,
+      bumpScale: 0.0055,
       lowRoughness: 0.56,
     }),
   );
   const darkWoodMat = trackPbr(
     createPbrStandardMaterial('dark_oak', maxAnisotropy, {
-      color: 0xffffff,
+      color: 0xf2e8da,
       repeatX: 1,
       repeatY: 1,
-      metalness: 0.04,
-      bumpScale: 0.006,
-      lowRoughness: 0.48,
+      metalness: 0.03,
+      bumpScale: 0.0055,
+      lowRoughness: 0.52,
     }),
   );
   const brassMat = trackPbr(
     createPbrStandardMaterial('brushed_metal', maxAnisotropy, {
-      color: 0xdeb45f,
-      metalness: 0.85,
-      bumpScale: 0.004,
-      lowRoughness: 0.28,
+      color: 0xdcb365,
+      metalness: 0.72,
+      bumpScale: 0.0035,
+      lowRoughness: 0.30,
     }),
   );
   const rubberMat = trackPbr(
     createPbrStandardMaterial('matte_rubber', maxAnisotropy, {
-      color: 0xffffff,
-      metalness: 0.04,
+      color: 0xf4eee6,
+      metalness: 0.0,
       bumpScale: 0.005,
-      lowRoughness: 0.86,
+      lowRoughness: 0.90,
     }),
   );
-  const paperWhiteMat = track(new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.9 }));
+  const paperWhiteMat = track(new THREE.MeshStandardMaterial({ color: 0xf2eadb, roughness: 0.92 }));
+
+  // Cached contact shadows for grounding desk props (zero real-time shadow cost)
+  const propShadowGeo = track(new THREE.PlaneGeometry(1, 1));
+  const propShadowMat = track(
+    new THREE.MeshBasicMaterial({
+      map: getSharedContactShadowTexture(),
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
+  const addPropShadow = (parent: THREE.Object3D, w: number, d: number, x = 0, z = 0) => {
+    const sh = new THREE.Mesh(propShadowGeo, propShadowMat);
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.set(x, 0.0024, z);
+    sh.scale.set(w, d, 1);
+    sh.renderOrder = 1;
+    parent.add(sh);
+  };
 
   // ==================== 1. BOTOL AIR MINUM ====================
   const bottleGroup = new THREE.Group();
   bottleGroup.position.set(-1.44, deskTopY, -0.24);
   group.add(bottleGroup);
+  addPropShadow(bottleGroup, 0.14, 0.14);
 
   const bottleBodyMat = track(
     new THREE.MeshStandardMaterial({
@@ -522,6 +547,13 @@ export function buildDeskProps(
   const thermosGroup = new THREE.Group();
   thermosGroup.position.set(-1.22, deskTopY, -0.34);
   group.add(thermosGroup);
+  addPropShadow(thermosGroup, 0.16, 0.16);
+  addPropShadow(pencilGroup, 0.15, 0.15);
+  addPropShadow(tissueGroup, 0.24, 0.16);
+  addPropShadow(calcGroup, 0.18, 0.22);
+  addPropShadow(paperRollGroup, 0.16, 0.16);
+  addPropShadow(restEdgeGroup, 0.22, 0.13);
+  addPropShadow(newsGroup, 0.34, 0.26);
 
   const thermosBodyMat = trackPbr(
     createPbrStandardMaterial('brushed_metal', maxAnisotropy, {
@@ -697,6 +729,7 @@ export function buildDeskProps(
   const inkBottleGroup = new THREE.Group();
   inkBottleGroup.position.set(0.48, deskTopY, -0.40);
   group.add(inkBottleGroup);
+  addPropShadow(inkBottleGroup, 0.11, 0.11);
   const inkGlassMat = track(
     new THREE.MeshStandardMaterial({ color: 0x3b2a78, roughness: 0.22, metalness: 0.12 }),
   );
@@ -808,16 +841,15 @@ export function buildDeskProps(
   upperShelfGroup.position.set(1.7, 1.98, 0.8);
   upperShelfGroup.rotation.y = -Math.PI / 2;
   group.add(upperShelfGroup);
-  const upperShelfMat = track(new THREE.MeshStandardMaterial({ color: 0x6b4528, roughness: 0.78 }));
-  const upperPlank = new THREE.Mesh(track(new THREE.BoxGeometry(0.64, 0.028, 0.17)), upperShelfMat);
+  const upperPlank = new THREE.Mesh(track(new THREE.BoxGeometry(0.64, 0.028, 0.17)), woodMat);
   upperPlank.castShadow = true;
   upperPlank.receiveShadow = true;
   upperShelfGroup.add(upperPlank);
-  const upperBackLip = new THREE.Mesh(track(new THREE.BoxGeometry(0.64, 0.045, 0.016)), upperShelfMat);
+  const upperBackLip = new THREE.Mesh(track(new THREE.BoxGeometry(0.64, 0.045, 0.016)), darkWoodMat);
   upperBackLip.position.set(0, 0.024, -0.077);
   upperShelfGroup.add(upperBackLip);
   [-0.22, 0.22].forEach((bx) => {
-    const bracket = new THREE.Mesh(track(new THREE.BoxGeometry(0.024, 0.06, 0.1)), upperShelfMat);
+    const bracket = new THREE.Mesh(track(new THREE.BoxGeometry(0.024, 0.06, 0.1)), darkWoodMat);
     bracket.position.set(bx, -0.038, -0.03);
     upperShelfGroup.add(bracket);
   });
@@ -825,7 +857,10 @@ export function buildDeskProps(
   const slotRigs = new Map<DeskSlotId, DeskTrinketRefs>();
   const slotClickables: THREE.Object3D[] = [];
   for (const slotDef of DESK_SLOTS) {
-    const rig = buildDeskTrinkets(tagClickable, { slotId: slotDef.slotId });
+    const rig = buildDeskTrinkets(tagClickable, {
+      slotId: slotDef.slotId,
+      onStateChange: onTrinketStateChange,
+    });
     rig.group.position.set(slotDef.position[0], slotDef.position[1], slotDef.position[2]);
     rig.group.rotation.y = slotDef.baseRotationY;
     group.add(rig.group);

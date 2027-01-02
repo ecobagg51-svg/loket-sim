@@ -161,6 +161,7 @@ export type FoodItemId =
   | 'cilok'
   | 'es_teh'
   | 'bakso_kuah'
+  | 'bakso_kuah_sapi'
   | 'mie_ayam'
   | 'mie_ayam_bakso'
   | 'wedang_jahe'
@@ -348,8 +349,7 @@ export type ExpenseCategory =
   | 'dekorasi'
   | 'tagihan'
   | 'tabungan'
-  | 'gaji'
-  | 'redeem';
+  | 'gaji';
 
 export interface MBankingTxn {
   id: string;
@@ -821,6 +821,8 @@ export interface ShiftStats {
   passengersServed: number;
   ticketsSold: number;
   revenue: number;
+  cashRevenue: number;
+  qrisRevenue: number;
   accuracySum: number;
   perfectCount: number;
   eventActive: boolean;
@@ -843,6 +845,8 @@ export interface ShiftStats {
   lostPersonsReunitedThisShift?: number;
   quizCorrectThisShift?: number;
   inspectionsPassedThisShift?: number;
+  // Closing reconciliation counter
+  refundTotalThisShift?: number;
 }
 
 export interface MonthlyProgress {
@@ -896,6 +900,8 @@ export type TextSizeMode = 'normal' | 'large';
 
 export type GraphicsQualityMode = 'normal' | 'low';
 
+export type VisualMoodMode = 'cozy' | 'crisp';
+
 export interface ClosingBalanceRecord {
   dayOfYear: number;
   expected: number;
@@ -913,6 +919,7 @@ export interface GameSettings {
   orderAssistMode?: OrderAssistMode;
   textSize?: TextSizeMode;
   graphicsQuality?: GraphicsQualityMode;
+  visualMood?: VisualMoodMode;
   hapticsEnabled?: boolean;
 }
 
@@ -1012,6 +1019,9 @@ export interface SaveData {
   // Slot-based Mode Tata Meja layout & presets (backward compatible)
   deskSlots?: Record<string, { itemId: string; rotStep: number } | null>;
   deskPresets?: Array<Record<string, { itemId: string; rotStep: number } | null> | null>;
+  // Officer personal well-being needs (0-100, backward compatible)
+  hunger?: number;
+  thirst?: number;
 }
 
 export type DeskSlotId =

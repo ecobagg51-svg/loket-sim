@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { formatRupiah } from '../systems/ticketSystem';
+import { useModalOpenGuard } from './useModalOpenGuard';
 
 interface CalculatorModalProps {
   onClose: () => void;
@@ -8,6 +9,7 @@ interface CalculatorModalProps {
 type Op = '+' | '-' | '*' | '/';
 
 export function CalculatorModal({ onClose }: CalculatorModalProps) {
+  const { safeClose, backdropProps, dialogProps } = useModalOpenGuard(true, onClose);
   const [display, setDisplay] = useState('0');
   const [stored, setStored] = useState<number | null>(null);
   const [op, setOp] = useState<Op | null>(null);
@@ -123,12 +125,16 @@ export function CalculatorModal({ onClose }: CalculatorModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d1713]/85 p-3"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0d1713]/85 p-2.5 sm:p-3"
       role="dialog"
       aria-modal="true"
       aria-label="Kalkulator Meja Mini"
+      {...backdropProps}
     >
-      <div className="w-full max-w-[290px] overflow-hidden rounded-2xl border border-[#c58a2c]/60 bg-[#15241e] text-[#f4efe4] shadow-2xl">
+      <div
+        className="max-h-[90dvh] w-full max-w-[290px] overflow-y-auto rounded-2xl border border-[#c58a2c]/60 bg-[#15241e] text-[#f4efe4] shadow-2xl"
+        {...dialogProps}
+      >
         <div className="flex items-center justify-between border-b border-[#294037] px-3.5 py-2.5">
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-widest text-[#e6c17d]">
@@ -138,8 +144,8 @@ export function CalculatorModal({ onClose }: CalculatorModalProps) {
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="min-h-[36px] rounded-xl border border-[#f4efe4]/20 bg-[#1e332b] px-3 text-xs font-semibold text-[#f4efe4] active:scale-95"
+            onClick={safeClose}
+            className="min-h-[44px] min-w-[44px] rounded-xl border border-[#f4efe4]/20 bg-[#1e332b] px-3 text-xs font-semibold text-[#f4efe4] active:scale-95"
           >
             Tutup
           </button>

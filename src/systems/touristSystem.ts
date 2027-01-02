@@ -30,16 +30,19 @@ export function buildTouristDialogue(params: {
   const ticketWord = params.quantity === 1 ? 'ticket' : 'tickets';
   const tripEn = params.isRoundTrip ? ' round-trip' : '';
 
-  let seatEn = '';
-  if (params.seatRequirements && params.seatRequirements.length > 0) {
-    const req = params.seatRequirements[0];
-    if (req === 'near_outlet') seatEn = ', near a power outlet please';
-    else if (req === 'near_toilet') seatEn = ', close to the restroom please';
-    else if (req === 'away_from_door') seatEn = ', away from the door please';
-    else if (req === 'forward') seatEn = ', forward-facing seat please';
-    else if (req === 'adjacent') seatEn = ', seats together please';
-    else if (req === 'facing') seatEn = ', facing seats please';
-  }
+  const enSeatLabels: Record<SeatRequirement, string> = {
+    near_outlet: 'near a power outlet',
+    near_toilet: 'close to the restroom',
+    away_from_door: 'away from the door',
+    forward: 'forward-facing',
+    adjacent: 'seats together',
+    facing: 'facing seats',
+  };
+  const seatReqs = params.seatRequirements ?? [];
+  const seatEn =
+    seatReqs.length > 0
+      ? `, ${seatReqs.map((r) => enSeatLabels[r]).join(' and ')} please`
+      : '';
 
   const englishText = `Hello! ${params.quantity} ${classEn}${tripEn} ${ticketWord} to ${params.destinationName} at ${params.departureTime}${seatEn}.`;
 

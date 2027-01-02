@@ -147,40 +147,42 @@ function buildPbrCanvases(kind: PbrKind): {
 
       if (kind === 'light_oak' || kind === 'dark_oak') {
         const isDark = kind === 'dark_oak';
-        bumpScale = 0.006;
-        lowRoughness = isDark ? 0.44 : 0.52;
-        const warp = fbmPeriodic(u, v, 4, isDark ? 19 : 7, 3) * 0.07;
-        const ringPhase = (v * 24 + warp * 14 + Math.sin(u * Math.PI * 2 * 1) * 0.35) * Math.PI * 2;
+        bumpScale = 0.0055;
+        lowRoughness = isDark ? 0.50 : 0.56;
+        const warp = fbmPeriodic(u, v, 4, isDark ? 19 : 7, 3) * 0.075;
+        const ringPhase = (v * 22 + warp * 13 + Math.sin(u * Math.PI * 2 * 1) * 0.35) * Math.PI * 2;
         const ring = Math.sin(ringPhase) * 0.5 + 0.5;
         const fineGrain = smoothNoisePeriodic(u, v, 64, 53);
         const pore = Math.pow(smoothNoisePeriodic(u * 0.25, v, 96, 89), 6);
         const plankIdx = Math.floor(v * 4);
         const plankSeamDist = Math.min((v * 4) % 1, 1 - ((v * 4) % 1));
         const plankTint = (hash2Periodic(plankIdx, 3, 16, 101) - 0.5) * 14;
-        const seam = plankSeamDist < 0.012 ? 0.76 : 1.0;
+        const seam = plankSeamDist < 0.012 ? 0.78 : 1.0;
 
-        const baseR = isDark ? 156 : 226;
-        const baseG = isDark ? 116 : 194;
-        const baseB = isDark ? 79 : 148;
-        const grainDelta = (ring - 0.5) * (isDark ? 24 : 20) + (fineGrain - 0.5) * 10 - pore * 16;
+        // Warm cozy oak without blown-out highlights
+        const baseR = isDark ? 136 : 204;
+        const baseG = isDark ? 98 : 168;
+        const baseB = isDark ? 68 : 124;
+        const grainDelta = (ring - 0.5) * (isDark ? 22 : 18) + (fineGrain - 0.5) * 9 - pore * 14;
 
         r = clampByte((baseR + grainDelta + plankTint) * seam);
         g = clampByte((baseG + grainDelta * 0.85 + plankTint * 0.8) * seam);
         b = clampByte((baseB + grainDelta * 0.65 + plankTint * 0.6) * seam);
-        h = clampByte((142 + (ring - 0.5) * 32 - pore * 65 + (fineGrain - 0.5) * 18) * seam);
-        rg = clampByte((isDark ? 102 : 122) + (1 - ring) * 28 + pore * 42 + (seam < 1 ? 60 : 0));
+        h = clampByte((142 + (ring - 0.5) * 28 - pore * 58 + (fineGrain - 0.5) * 16) * seam);
+        rg = clampByte((isDark ? 124 : 138) + (1 - ring) * 28 + pore * 42 + (seam < 1 ? 52 : 0));
       } else if (kind === 'warm_plaster') {
-        bumpScale = 0.004;
-        lowRoughness = 0.88;
+        bumpScale = 0.0035;
+        lowRoughness = 0.91;
         const n1 = fbmPeriodic(u, v, 8, 11, 3);
         const n2 = smoothNoisePeriodic(u, v, 32, 43);
         const trowel = Math.sin((u * 3 + n1 * 0.9) * Math.PI * 2) * 0.5 + 0.5;
-        const delta = (n1 - 0.5) * 12 + (n2 - 0.5) * 8 + (trowel - 0.5) * 3;
-        r = clampByte(245 + delta);
-        g = clampByte(238 + delta * 0.96);
-        b = clampByte(226 + delta * 0.9);
-        h = clampByte(128 + (n1 - 0.5) * 34 + (n2 - 0.5) * 28);
-        rg = clampByte(218 + (n2 - 0.5) * 22);
+        const delta = (n1 - 0.5) * 12 + (n2 - 0.5) * 7 + (trowel - 0.5) * 3;
+        // Soft warm cream ivory (never harsh pure white)
+        r = clampByte(237 + delta);
+        g = clampByte(227 + delta * 0.95);
+        b = clampByte(211 + delta * 0.88);
+        h = clampByte(128 + (n1 - 0.5) * 30 + (n2 - 0.5) * 24);
+        rg = clampByte(228 + (n2 - 0.5) * 18);
       } else if (kind === 'booth_tile') {
         bumpScale = 0.011;
         lowRoughness = 0.42;
@@ -264,8 +266,8 @@ function buildPbrCanvases(kind: PbrKind): {
           rg = clampByte(188 + (patch - 0.5) * 30 + (speck - 0.5) * 16);
         }
       } else if (kind === 'paving_block') {
-        bumpScale = 0.022;
-        lowRoughness = 0.86;
+        bumpScale = 0.02;
+        lowRoughness = 0.9;
         const rows = 8;
         const cols = 4;
         const row = Math.floor(v * rows);
@@ -276,39 +278,39 @@ function buildPbrCanvases(kind: PbrKind): {
         const edgeX = Math.min(cu, 1 - cu);
         const edgeY = Math.min(cv, 1 - cv) * (cols / rows);
         const edge = Math.min(edgeX, edgeY);
-        const isMortar = edge < 0.028;
-        const bevel = Math.min(1, Math.max(0, (edge - 0.028) / 0.045));
+        const isMortar = edge < 0.026;
+        const bevel = Math.min(1, Math.max(0, (edge - 0.026) / 0.045));
         const grit = smoothNoisePeriodic(u, v, 64, 97);
-        const tone = (hash2Periodic(col, row, 16, 211) - 0.5) * 28;
-        const patch = (fbmPeriodic(u, v, 8, 41, 2) - 0.5) * 16;
+        const tone = (hash2Periodic(col, row, 16, 211) - 0.5) * 24;
+        const patch = (fbmPeriodic(u, v, 8, 41, 2) - 0.5) * 15;
 
         if (isMortar) {
-          r = clampByte(132 + (grit - 0.5) * 22);
-          g = clampByte(124 + (grit - 0.5) * 20);
-          b = clampByte(108 + (grit - 0.5) * 18);
-          h = clampByte(40 + grit * 26);
-          rg = 246;
+          r = clampByte(124 + (grit - 0.5) * 18);
+          g = clampByte(115 + (grit - 0.5) * 17);
+          b = clampByte(101 + (grit - 0.5) * 15);
+          h = clampByte(42 + grit * 24);
+          rg = 248;
         } else {
-          const base = 166 + tone + patch + (grit - 0.5) * 14;
-          const warm = (hash2Periodic(col + 5, row + 2, 16, 239) - 0.5) * 10;
-          r = clampByte(base + 8 + warm);
-          g = clampByte(base + 2 + warm * 0.4);
-          b = clampByte(base - 8 - warm * 0.5);
-          h = clampByte(126 + bevel * 56 + (grit - 0.5) * 24);
-          rg = clampByte(192 + (1 - bevel) * 26 + (grit - 0.5) * 20);
+          const base = 158 + tone + patch + (grit - 0.5) * 12;
+          const warm = (hash2Periodic(col + 5, row + 2, 16, 239) - 0.5) * 12;
+          r = clampByte(base + 10 + warm);
+          g = clampByte(base + 3 + warm * 0.45);
+          b = clampByte(base - 9 - warm * 0.55);
+          h = clampByte(126 + bevel * 52 + (grit - 0.5) * 22);
+          rg = clampByte(206 + (1 - bevel) * 22 + (grit - 0.5) * 18);
         }
       } else if (kind === 'brushed_metal') {
-        bumpScale = 0.005;
-        lowRoughness = 0.34;
+        bumpScale = 0.0045;
+        lowRoughness = 0.36;
         const streak = smoothNoisePeriodic(u * 0.12, v, 128, 73);
         const micro = smoothNoisePeriodic(u, v, 64, 109);
-        const sheen = Math.sin(u * Math.PI * 2 * 2) * 4;
-        const base = 198 + (streak - 0.5) * 26 + (micro - 0.5) * 8 + sheen;
-        r = clampByte(base);
-        g = clampByte(base + 2);
-        b = clampByte(base + 4);
-        h = clampByte(128 + (streak - 0.5) * 58);
-        rg = clampByte(74 + (streak - 0.5) * 46);
+        const sheen = Math.sin(u * Math.PI * 2 * 2) * 3;
+        const base = 192 + (streak - 0.5) * 22 + (micro - 0.5) * 7 + sheen;
+        r = clampByte(base + 2);
+        g = clampByte(base + 1);
+        b = clampByte(base);
+        h = clampByte(128 + (streak - 0.5) * 48);
+        rg = clampByte(84 + (streak - 0.5) * 36);
       } else if (kind === 'matte_rubber') {
         bumpScale = 0.007;
         lowRoughness = 0.88;
@@ -405,7 +407,18 @@ export function getPbrTextureSet(
 ): PbrTextureSet {
   const key = `${kind}_${repeatX}x${repeatY}`;
   const existing = pbrSetCache.get(key);
-  if (existing) return existing;
+  if (existing) {
+    const targetAniso = Math.min(8, Math.max(1, maxAnisotropy));
+    if (existing.map.anisotropy !== targetAniso) {
+      existing.map.anisotropy = targetAniso;
+      existing.bumpMap.anisotropy = targetAniso;
+      existing.roughnessMap.anisotropy = targetAniso;
+      existing.map.needsUpdate = true;
+      existing.bumpMap.needsUpdate = true;
+      existing.roughnessMap.needsUpdate = true;
+    }
+    return existing;
+  }
 
   const pack = buildPbrCanvases(kind);
   const set: PbrTextureSet = {
@@ -1223,14 +1236,17 @@ export function drawQueueDisplayCanvas(
   ctx.fillText(queueCode, w / 2, 82);
 }
 
-/** Tekstur bayangan kontak radial lembut & ringan untuk menapakkan objek di tanah (Low & Normal mode) */
+let cachedContactShadowTex: THREE.CanvasTexture | null = null;
+let cachedWallAoTex: THREE.CanvasTexture | null = null;
+
+/** Tekstur bayangan kontak radial lembut & ringan untuk menapakkan objek di tanah/meja (Low & Normal mode) */
 export function createContactShadowTexture(): THREE.CanvasTexture {
   const size = 96;
   const [canvas, ctx] = makeCanvas(size);
   const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.08, size / 2, size / 2, size * 0.48);
-  grad.addColorStop(0, 'rgba(12, 20, 16, 0.56)');
-  grad.addColorStop(0.55, 'rgba(12, 20, 16, 0.28)');
-  grad.addColorStop(1, 'rgba(12, 20, 16, 0)');
+  grad.addColorStop(0, 'rgba(30, 24, 19, 0.52)');
+  grad.addColorStop(0.55, 'rgba(30, 24, 19, 0.24)');
+  grad.addColorStop(1, 'rgba(30, 24, 19, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
@@ -1238,4 +1254,60 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+/** Versi ter-cache untuk contact shadow agar semua properti meja & pajangan berbagi 1 tekstur GPU */
+export function getSharedContactShadowTexture(): THREE.CanvasTexture {
+  if (!cachedContactShadowTex) {
+    cachedContactShadowTex = createContactShadowTexture();
+  }
+  return cachedContactShadowTex;
+}
+
+/** Tekstur gradasi bayangan sudut vertikal super ringan (ceiling & floor AO lembut di dinding loket) */
+export function createWallAoTexture(): THREE.CanvasTexture {
+  if (cachedWallAoTex) return cachedWallAoTex;
+  const w = 16;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.0, 'rgba(43, 38, 35, 0.24)');
+  grad.addColorStop(0.18, 'rgba(43, 38, 35, 0.04)');
+  grad.addColorStop(0.55, 'rgba(43, 38, 35, 0.0)');
+  grad.addColorStop(0.84, 'rgba(43, 38, 35, 0.05)');
+  grad.addColorStop(1.0, 'rgba(43, 38, 35, 0.28)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cachedWallAoTex = tex;
+  return tex;
+}
+
+/**
+ * Membersihkan & men-dispose seluruh cache tekstur GPU shared (PBR set, contact shadow, wall AO)
+ * saat scene di-dispose agar tidak terjadi memory leak WebGL saat remount/pindah stasiun.
+ */
+export function disposeCachedTextures(): void {
+  pbrSetCache.forEach((set) => {
+    set.map.dispose();
+    set.bumpMap.dispose();
+    set.roughnessMap.dispose();
+  });
+  pbrSetCache.clear();
+  pbrCanvasCache.clear();
+  pbrMaterialRegistry.clear();
+  if (cachedContactShadowTex) {
+    cachedContactShadowTex.dispose();
+    cachedContactShadowTex = null;
+  }
+  if (cachedWallAoTex) {
+    cachedWallAoTex.dispose();
+    cachedWallAoTex = null;
+  }
 }

@@ -58,16 +58,16 @@ const ASSIST_OPTIONS: Array<{
   hint: string;
 }> = [
   {
-    value: 'suggest',
-    label: 'Saran',
-    desc: 'Disarankan',
-    hint: 'Kolom komputer memberi tanda halus untuk bagian yang sesuai & yang perlu diubah.',
-  },
-  {
     value: 'auto',
     label: 'Otomatis',
-    desc: 'Santai',
+    desc: 'Default',
     hint: 'Kolom komputer terisi otomatis mengikuti pesanan saat penumpang datang atau monitor dibuka.',
+  },
+  {
+    value: 'suggest',
+    label: 'Saran',
+    desc: 'Panduan',
+    hint: 'Kolom komputer memberi tanda halus untuk bagian yang sesuai & yang perlu diubah.',
   },
   {
     value: 'manual',
@@ -216,7 +216,7 @@ export function SettingsModal({
                 }}
                 aria-label="Panduan Cepat"
                 title="Panduan Cepat"
-                className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#efe6d4] text-[#1e332b] hover:bg-[#e5dcc9]"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-[#efe6d4] text-[#1e332b] hover:bg-[#e5dcc9]"
               >
                 <HelpCircle className="h-4 w-4" />
               </button>
@@ -225,7 +225,7 @@ export function SettingsModal({
               type="button"
               onClick={onClose}
               aria-label="Tutup pengaturan"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#3d4d46] hover:bg-[#e5dcc9]"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#3d4d46] hover:bg-[#e5dcc9]"
             >
               <X className="h-5 w-5" />
             </button>
@@ -274,7 +274,7 @@ export function SettingsModal({
             </label>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {ASSIST_OPTIONS.map((opt) => {
-                const currentMode = settings.orderAssistMode ?? 'suggest';
+                const currentMode = settings.orderAssistMode ?? 'auto';
                 const active = currentMode === opt.value;
                 return (
                   <button
@@ -302,7 +302,7 @@ export function SettingsModal({
             <p className="mt-1.5 text-[11px] leading-snug text-[#5b6a63]">
               {
                 (
-                  ASSIST_OPTIONS.find((o) => o.value === (settings.orderAssistMode ?? 'suggest')) ??
+                  ASSIST_OPTIONS.find((o) => o.value === (settings.orderAssistMode ?? 'auto')) ??
                   ASSIST_OPTIONS[0]
                 ).hint
               }
@@ -391,6 +391,46 @@ export function SettingsModal({
 
           <div>
             <div className="flex items-center justify-between text-xs font-semibold text-[#3c4d45]">
+              <span>Gaya Suasana</span>
+              <span className="text-[11px] font-normal text-[#5b6a63]">
+                {(settings.visualMood ?? 'cozy') === 'crisp' ? 'Bersih Cerah' : 'Cozy Hangat'}
+              </span>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {(
+                [
+                  { value: 'cozy', label: 'Cozy Hangat', desc: 'Krem & amber lembut' },
+                  { value: 'crisp', label: 'Bersih Cerah', desc: 'Netral lebih terang' },
+                ] as const
+              ).map((opt) => {
+                const active = (settings.visualMood ?? 'cozy') === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => onChange({ ...settings, visualMood: opt.value })}
+                    className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl border px-2 py-1.5 text-xs font-bold transition-colors ${
+                      active
+                        ? 'border-[#1e332b] bg-[#1e332b] text-[#f4efe4]'
+                        : 'border-[#1e332b]/18 bg-[#efe6d4] text-[#182620] hover:bg-[#e5d9c3]'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    <span
+                      className={`text-[10px] font-normal ${
+                        active ? 'text-[#e8c373]' : 'text-[#5b6a63]'
+                      }`}
+                    >
+                      {opt.desc}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between text-xs font-semibold text-[#3c4d45]">
               <span className="flex items-center gap-1.5">
                 {settings.volume === 0 ? (
                   <VolumeX className="h-4 w-4" />
@@ -426,7 +466,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={() => onChange({ ...settings, radioOn: !settings.radioOn })}
-                className={`min-h-[30px] rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
+                className={`min-h-[44px] rounded-lg px-3.5 text-xs font-bold transition-colors ${
                   settings.radioOn
                     ? 'bg-[#2b7352] text-[#f4efe4]'
                     : 'bg-[#d8cfc0] text-[#3d4d46]'
@@ -464,7 +504,7 @@ export function SettingsModal({
                     hapticsEnabled: !(settings.hapticsEnabled ?? true),
                   })
                 }
-                className={`min-h-[30px] rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
+                className={`min-h-[44px] rounded-lg px-3.5 text-xs font-bold transition-colors ${
                   (settings.hapticsEnabled ?? true)
                     ? 'bg-[#2b7352] text-[#f4efe4]'
                     : 'bg-[#d8cfc0] text-[#3d4d46]'
@@ -491,7 +531,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={handleFullscreenToggle}
-                className={`min-h-[34px] rounded-lg px-3 text-[11px] font-bold transition-colors ${
+                className={`min-h-[44px] rounded-lg px-3.5 text-xs font-bold transition-colors ${
                   fullscreen
                     ? 'bg-[#2b7352] text-[#f4efe4]'
                     : fsSupported
@@ -516,7 +556,7 @@ export function SettingsModal({
                     onClick={() => {
                       void promptInstall();
                     }}
-                    className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#c58a2c]/60 bg-[#233d33] px-3 text-xs font-bold text-[#e8c373] transition-colors hover:bg-[#2f5244]"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#c58a2c]/60 bg-[#233d33] px-3 text-xs font-bold text-[#e8c373] transition-colors hover:bg-[#2f5244]"
                   >
                     <Smartphone className="h-4 w-4" />
                     <span>Pasang Aplikasi (Install)</span>
@@ -526,7 +566,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={() => setShowIosGuide((v) => !v)}
-                      className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#c58a2c]/55 bg-[#efe6d4] px-3 text-xs font-bold text-[#1e332b] hover:bg-[#e5d9c3]"
+                      className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#c58a2c]/55 bg-[#efe6d4] px-3 text-xs font-bold text-[#1e332b] hover:bg-[#e5d9c3]"
                     >
                       <Smartphone className="h-4 w-4 text-[#c58a2c]" />
                       <span>Pasang Aplikasi (Install)</span>
@@ -550,7 +590,7 @@ export function SettingsModal({
                   <button
                     type="button"
                     onClick={onExportSave}
-                    className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#1e332b]/20 bg-[#efe6d4] px-3 text-xs font-semibold text-[#182620] hover:bg-[#e5d9c3]"
+                    className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#1e332b]/20 bg-[#efe6d4] px-3 text-xs font-semibold text-[#182620] hover:bg-[#e5d9c3]"
                   >
                     <Download className="h-3.5 w-3.5 text-[#2b7352]" />
                     <span>Ekspor Save</span>
@@ -561,7 +601,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#1e332b]/20 bg-[#efe6d4] px-3 text-xs font-semibold text-[#182620] hover:bg-[#e5d9c3]"
+                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#1e332b]/20 bg-[#efe6d4] px-3 text-xs font-semibold text-[#182620] hover:bg-[#e5d9c3]"
                     >
                       <Upload className="h-3.5 w-3.5 text-[#c58a2c]" />
                       <span>Impor Save</span>
@@ -597,7 +637,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={() => setPendingImport(null)}
-                      className="min-h-[30px] rounded-lg border border-[#593c0f]/25 px-2.5 font-semibold"
+                      className="min-h-[44px] rounded-lg border border-[#593c0f]/25 px-3.5 font-semibold"
                     >
                       Batal
                     </button>
@@ -608,7 +648,7 @@ export function SettingsModal({
                         setPendingImport(null);
                         setImportSuccess('Save berhasil dipulihkan!');
                       }}
-                      className="min-h-[30px] rounded-lg bg-[#2b7352] px-2.5 font-semibold text-[#f7f2e8]"
+                      className="min-h-[44px] rounded-lg bg-[#2b7352] px-3.5 font-semibold text-[#f7f2e8]"
                     >
                       Ya, Timpa
                     </button>
@@ -648,12 +688,12 @@ export function SettingsModal({
                     setRenameConfirmOpen(false);
                   }}
                   placeholder="Nama baru (2–20 karakter)"
-                  className="min-h-[38px] min-w-0 flex-1 rounded-xl border border-[#1e332b]/20 bg-[#fffaf0] px-3 text-xs font-semibold text-[#182620] placeholder:text-[#7c8982] focus:border-[#2b7352] focus:outline-none"
+                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[#1e332b]/20 bg-[#fffaf0] px-3 text-xs font-semibold text-[#182620] placeholder:text-[#7c8982] focus:border-[#2b7352] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleRenameAttempt}
-                  className="min-h-[38px] shrink-0 rounded-xl bg-[#1e332b] px-3 text-xs font-semibold text-[#e8c373] hover:bg-[#2a473c] whitespace-nowrap"
+                  className="min-h-[44px] shrink-0 rounded-xl bg-[#1e332b] px-3.5 text-xs font-semibold text-[#e8c373] hover:bg-[#2a473c] whitespace-nowrap"
                 >
                   Simpan
                 </button>
@@ -673,14 +713,14 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={() => setRenameConfirmOpen(false)}
-                      className="min-h-[30px] rounded-lg border border-[#593c0f]/25 px-2.5 font-semibold"
+                      className="min-h-[44px] rounded-lg border border-[#593c0f]/25 px-3.5 font-semibold"
                     >
                       Batal
                     </button>
                     <button
                       type="button"
                       onClick={handleRenameConfirmPaid}
-                      className="min-h-[30px] rounded-lg bg-[#2b7352] px-2.5 font-semibold text-[#f7f2e8]"
+                      className="min-h-[44px] rounded-lg bg-[#2b7352] px-3.5 font-semibold text-[#f7f2e8]"
                     >
                       Ya, Bayar Rp100.000
                     </button>
@@ -712,7 +752,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={onReplayTutorial}
-                className="flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-[#1e332b]/20 bg-[#efe6d4] px-3 text-xs font-semibold text-[#182620] hover:bg-[#e5d9c3] whitespace-nowrap"
+                className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#1e332b]/20 bg-[#efe6d4] px-3 text-xs font-semibold text-[#182620] hover:bg-[#e5d9c3] whitespace-nowrap"
               >
                 <RotateCcw className="h-3.5 w-3.5 text-[#2b7352]" />
                 <span>Ulangi Tutorial</span>

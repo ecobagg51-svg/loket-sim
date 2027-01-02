@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ClipboardPen, X } from 'lucide-react';
+import { useModalOpenGuard } from './useModalOpenGuard';
 
 interface OutdoorNoticeModalProps {
   open: boolean;
@@ -22,6 +23,7 @@ export function OutdoorNoticeModal({
   onClose,
 }: OutdoorNoticeModalProps) {
   const [draft, setDraft] = useState(currentText);
+  const { safeClose, backdropProps, dialogProps } = useModalOpenGuard(open, onClose);
 
   useEffect(() => {
     if (open) {
@@ -39,17 +41,15 @@ export function OutdoorNoticeModal({
 
   return (
     <div
-      className="pointer-events-auto fixed inset-0 z-[65] flex items-center justify-center bg-[#0d1814]/82 p-4"
+      className="pointer-events-auto fixed inset-0 z-[65] flex items-center justify-center bg-[#0d1814]/82 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Edit Papan Pengumuman Luar"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      {...backdropProps}
     >
       <div
-        className="w-full max-w-sm rounded-2xl border border-[#c58a2c]/60 bg-[#15241e] p-4 text-[#f4efe4] shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-[#c58a2c]/60 bg-[#15241e] p-4 text-[#f4efe4] shadow-2xl"
+        {...dialogProps}
       >
         <div className="mb-3 flex items-center justify-between border-b border-[#2c473c] pb-2">
           <div className="flex items-center gap-2">
@@ -61,9 +61,9 @@ export function OutdoorNoticeModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={safeClose}
             aria-label="Tutup papan pengumuman"
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1e332b] text-[#f4efe4] active:scale-95"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-[#1e332b] text-[#f4efe4] active:scale-95"
           >
             <X className="h-4 w-4" />
           </button>
@@ -101,15 +101,15 @@ export function OutdoorNoticeModal({
         <div className="mt-3.5 flex gap-2">
           <button
             type="button"
-            onClick={onClose}
-            className="min-h-[42px] flex-1 rounded-xl border border-[#3a5a4d] bg-[#182922] text-xs font-bold text-[#d9d2c4] active:scale-95"
+            onClick={safeClose}
+            className="min-h-[44px] flex-1 rounded-xl border border-[#3a5a4d] bg-[#182922] text-xs font-bold text-[#d9d2c4] active:scale-95"
           >
             Batal
           </button>
           <button
             type="button"
             onClick={() => submit(draft)}
-            className="min-h-[42px] flex-1 rounded-xl bg-[#c58a2c] text-xs font-bold text-[#14201b] active:scale-95"
+            className="min-h-[44px] flex-1 rounded-xl bg-[#c58a2c] text-xs font-bold text-[#14201b] active:scale-95"
           >
             Pasang di Papan
           </button>

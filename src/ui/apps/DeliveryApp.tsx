@@ -53,7 +53,7 @@ export function DeliveryApp({
           type="button"
           onClick={onBack}
           aria-label="Kembali ke beranda HP"
-          className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full bg-[#15241e] text-[#f4efe4] active:scale-95"
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-[#15241e] text-[#f4efe4] active:scale-95"
         >
           <X className="h-4 w-4" />
         </button>

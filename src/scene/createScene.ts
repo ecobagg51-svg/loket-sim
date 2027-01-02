@@ -8,8 +8,8 @@ import { createCameraController } from './cameraController';
 import { buildOutsideFoodCourt } from './outsideFoodCourtBuilder';
 import { getDeskLampPreset } from '../audio/radioChannels';
 import { getStationVariant } from '../systems/stationSystem';
-import { pickPrioritizedHit } from '../systems/deskInteractionSystem';
-import { setPbrQualityMode } from './textures';
+import { pickPrioritizedIntersection } from '../systems/deskInteractionSystem';
+import { disposeCachedTextures, setPbrQualityMode } from './textures';
 import type {
   AnnualEvent,
   CalendarInfo,
@@ -29,6 +29,7 @@ import type {
   SnackTypeId,
   SpecialEventType,
   StationId,
+  VisualMoodMode,
   WeatherType,
   DeskSlotId,
   DeskSlotsMap,
@@ -100,6 +101,7 @@ export interface SceneController {
   setHtMutedVisual: (muted: boolean) => void;
   setDeskCrumbsVisible: (visible: boolean) => void;
   setCoffeeWarmth: (level: number) => void;
+  setCoffeeCupFilled: (filled: boolean) => void;
   setEquippedTrinket: (
     trinketId: DeskTrinketId | null,
     state?: DeskTrinketState,
@@ -116,6 +118,7 @@ export interface SceneController {
   getEquippedTrinketId: () => DeskTrinketId | null;
   setOutdoorTableFood: (foodId: FoodItemId | null) => void;
   setOutdoorNoticeText: (text: string) => void;
+  setVisualMood: (mode: VisualMoodMode) => void;
   setScreensaverContext: (
     activeOrderPresent: boolean,
     modalOpen: boolean,
@@ -197,6 +200,7 @@ export function createStationScene(
     onCameraPresetChanged?: () => void;
     onCameraInteract?: () => void;
     onDeskSlotClick?: (slotId: DeskSlotId) => void;
+    onTrinketStateChange?: (state: DeskTrinketState) => void;
   },
 ): SceneController {
   const isSoftwareGl = detectSoftwareGl();
@@ -210,7 +214,7 @@ export function createStationScene(
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 0.88;
   renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width, height);
   renderer.shadowMap.enabled = !isSoftwareGl;
@@ -277,16 +281,17 @@ export function createStationScene(
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
   scene.environment = envRT.texture;
+  scene.environmentIntensity = 0.62;
   pmrem.dispose();
 
   const camera = new THREE.PerspectiveCamera(54, width / height, 0.08, 130);
   camera.position.set(0, 1.46, 0.96);
 
-  // Balanced Cozy Modern Lighting Rig (warm amber interior + sunlit exterior)
-  const hemiLight = new THREE.HemisphereLight(0xfff5e6, 0x9b8265, 0.88);
+  // Balanced Cozy Stylized Lighting Rig (warm amber interior + gentle shadows, no overexposure)
+  const hemiLight = new THREE.HemisphereLight(0xf8eee0, 0x7e6851, 0.56);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xffe9c2, 1.65);
+  const sunLight = new THREE.DirectionalLight(0xffe6bd, 1.18);
   sunLight.position.set(8, 11, -5);
   sunLight.castShadow = !isSoftwareGl;
   sunLight.shadow.mapSize.set(1024, 1024);
@@ -301,11 +306,12 @@ export function createStationScene(
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  const boothLight = new THREE.PointLight(0xffe0b2, 3.1, 8.2, 1.35);
-  boothLight.position.set(0, 2.42, 0.25);
+  // Main ceiling neon uses physical decay:2 with soft warm white (#fff1dc)
+  const boothLight = new THREE.PointLight(0xfff1dc, 2.35, 9.2, 2.0);
+  boothLight.position.set(0, 2.42, 0.22);
   scene.add(boothLight);
 
-  const platformGlow = new THREE.PointLight(0xffd28d, 0.95, 9.5, 1.45);
+  const platformGlow = new THREE.PointLight(0xffd28d, 0.85, 10.5, 2.0);
   platformGlow.position.set(0, 2.55, -2.55);
   scene.add(platformGlow);
 
@@ -313,6 +319,7 @@ export function createStationScene(
     scene,
     renderer.capabilities.getMaxAnisotropy(),
     initialCalendar,
+    (nextState) => callbacks.onTrinketStateChange?.(nextState),
   );
   const initialStInfo = getStationVariant('pinggiran');
   const foodCourt = buildOutsideFoodCourt(
@@ -352,78 +359,124 @@ export function createStationScene(
   let powerMode: 'normal' | 'flicker' | 'emergency' = 'normal';
   let platformOutage = false;
   let wallLightOn = true;
+  let visualMood: VisualMoodMode = 'cozy';
   let neonBlend = 1.0; // smooth 0..1 inside-booth ceiling neon factor
-  let baseHemiLight = 0.88;
-  let baseSunLight = 1.65;
-  let baseBoothLight = 2.2;
-  let basePlatformGlow = 0.6;
-  let baseBoothEmissive = 0.65;
-  let basePlatEmissive = 0.15;
-  let baseDeskLampLight = 0.9;
-  let baseDeskLampEmissive = 0.6;
-  const NEON_COLOR_ON = new THREE.Color(0xfff7e2);
-  const NEON_COLOR_OFF = new THREE.Color(0x464d4a);
+  let baseHemiLight = 0.56;
+  let baseSunLight = 1.18;
+  let baseBoothLight = 2.35;
+  let basePlatformGlow = 0.65;
+  let baseBoothEmissive = 0.62;
+  let basePlatEmissive = 0.14;
+  let baseDeskLampLight = 1.15;
+  let baseDeskLampEmissive = 0.62;
+  const NEON_COLOR_ON = new THREE.Color(0xfff1dc);
+  const NEON_COLOR_CRISP = new THREE.Color(0xfffaf2);
+  const NEON_COLOR_OFF = new THREE.Color(0x3f4643);
   const DESK_LAMP_WARM_BOOST = new THREE.Color(0xffbe70);
-  const _deskLampBaseColor = new THREE.Color(0xffe0a8);
+  const _deskLampBaseColor = new THREE.Color(0xffbe70);
   const _deskLampTargetColor = new THREE.Color();
 
   const applyRoomLighting = (elapsedSec: number) => {
     const insideDim = 1.0 - neonBlend;
+    const isCrisp = visualMood === 'crisp';
+    const exposureOn = isCrisp ? 0.97 : 0.88;
+    const exposureOff = isCrisp ? 0.78 : 0.72;
+    const envOn = isCrisp ? 0.76 : 0.62;
+    const envOff = isCrisp ? 0.22 : 0.17;
+    const neonOnCol = isCrisp ? NEON_COLOR_CRISP : NEON_COLOR_ON;
+
+    if (breakModeActive) {
+      // Outdoor break mode: keep exterior/global sun & ambient bright while interior booth lights stay off
+      boothLight.intensity = 0.0;
+      boothLight.color.copy(neonOnCol);
+      booth.boothLampMaterial.emissiveIntensity = 0.04;
+      booth.boothLampMaterial.color.copy(NEON_COLOR_OFF);
+      booth.deskLampLight.intensity = 0.0;
+      booth.deskLampShadeMat.emissiveIntensity = 0.08;
+      booth.setEmergencyActive(false);
+
+      hemiLight.intensity = baseHemiLight;
+      sunLight.intensity = baseSunLight;
+      scene.environmentIntensity = envOn;
+      renderer.toneMappingExposure = exposureOn;
+      return;
+    }
+
     if (powerMode === 'flicker') {
       const pulse = Math.sin(elapsedSec * 42) > -0.15 ? 1 : 0.18;
-      const effNeon = breakModeActive ? 1.0 : neonBlend * pulse;
+      const effNeon = neonBlend * pulse;
       boothLight.intensity = baseBoothLight * effNeon;
+      boothLight.color.copy(neonOnCol);
       booth.boothLampMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.04, baseBoothEmissive, effNeon);
-      booth.boothLampMaterial.color.lerpColors(NEON_COLOR_OFF, NEON_COLOR_ON, effNeon);
+      booth.boothLampMaterial.color.lerpColors(NEON_COLOR_OFF, neonOnCol, effNeon);
       hemiLight.intensity = baseHemiLight * THREE.MathUtils.lerp(0.24, 1.0, effNeon);
       sunLight.intensity = baseSunLight * THREE.MathUtils.lerp(0.28, 1.0, effNeon);
-      scene.environmentIntensity = THREE.MathUtils.lerp(0.2, 1.0, effNeon);
-      renderer.toneMappingExposure = THREE.MathUtils.lerp(0.82, 1.12, effNeon);
+      scene.environmentIntensity = THREE.MathUtils.lerp(envOff, envOn, effNeon);
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(exposureOff, exposureOn, effNeon);
       booth.setEmergencyActive(pulse < 0.5);
-      booth.deskLampLight.intensity = Math.max(baseDeskLampLight, 2.0) * deskLampPreset.intensityMul;
-      booth.deskLampShadeMat.emissiveIntensity = Math.max(baseDeskLampEmissive, 1.25);
+      booth.deskLampLight.intensity = Math.max(baseDeskLampLight, 2.15) * deskLampPreset.intensityMul;
+      booth.deskLampShadeMat.emissiveIntensity = Math.max(baseDeskLampEmissive, 1.2);
     } else if (powerMode === 'emergency') {
-      const eff = breakModeActive ? 1.0 : 0.0;
-      boothLight.intensity = breakModeActive ? baseBoothLight * 0.25 : 0.0;
+      boothLight.intensity = 0.0;
+      boothLight.color.copy(neonOnCol);
       booth.boothLampMaterial.emissiveIntensity = 0.05;
       booth.boothLampMaterial.color.copy(NEON_COLOR_OFF);
-      hemiLight.intensity = baseHemiLight * THREE.MathUtils.lerp(0.22, 1.0, eff);
-      sunLight.intensity = baseSunLight * THREE.MathUtils.lerp(0.25, 1.0, eff);
-      scene.environmentIntensity = THREE.MathUtils.lerp(0.18, 1.0, eff);
-      renderer.toneMappingExposure = THREE.MathUtils.lerp(0.8, 1.12, eff);
+      hemiLight.intensity = baseHemiLight * 0.22;
+      sunLight.intensity = baseSunLight * 0.25;
+      scene.environmentIntensity = envOff;
+      renderer.toneMappingExposure = exposureOff;
       booth.setEmergencyActive(true);
-      booth.deskLampLight.intensity = Math.max(baseDeskLampLight, 2.4) * deskLampPreset.intensityMul;
-      booth.deskLampShadeMat.emissiveIntensity = Math.max(baseDeskLampEmissive, 1.4);
+      booth.deskLampLight.intensity = Math.max(baseDeskLampLight, 2.55) * deskLampPreset.intensityMul;
+      booth.deskLampShadeMat.emissiveIntensity = Math.max(baseDeskLampEmissive, 1.35);
     } else {
       // Ceiling neon tube light & emissive material
       boothLight.intensity = baseBoothLight * neonBlend;
+      boothLight.color.copy(neonOnCol);
       booth.boothLampMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.04, baseBoothEmissive, neonBlend);
-      booth.boothLampMaterial.color.lerpColors(NEON_COLOR_OFF, NEON_COLOR_ON, neonBlend);
+      booth.boothLampMaterial.color.lerpColors(NEON_COLOR_OFF, neonOnCol, neonBlend);
 
-      // Ambient, directional sunlight, IBL reflections, and overall exposure
+      // Balanced ambient, directional sunlight, IBL reflections, and ACES exposure
       hemiLight.intensity = baseHemiLight * THREE.MathUtils.lerp(0.2, 1.0, neonBlend);
       sunLight.intensity = baseSunLight * THREE.MathUtils.lerp(0.22, 1.0, neonBlend);
-      scene.environmentIntensity = THREE.MathUtils.lerp(0.16, 1.0, neonBlend);
-      renderer.toneMappingExposure = THREE.MathUtils.lerp(0.8, 1.12, neonBlend);
+      scene.environmentIntensity = THREE.MathUtils.lerp(envOff, envOn, neonBlend);
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(exposureOff, exposureOn, neonBlend);
 
       booth.setEmergencyActive(false);
 
-      // Warm desk lamp becomes the focal cozy pool when main neon is dimmed
+      // Warm amber desk lamp becomes the focal cozy pool when main neon is dimmed
       const normalDeskIntensity = platformOutage
-        ? Math.max(baseDeskLampLight, 1.75)
+        ? Math.max(baseDeskLampLight, 1.85)
         : baseDeskLampLight;
-      const dimDeskIntensity = Math.max(baseDeskLampLight, 2.6);
+      const dimDeskIntensity = Math.max(baseDeskLampLight, 2.85);
       booth.deskLampLight.intensity =
         THREE.MathUtils.lerp(dimDeskIntensity, normalDeskIntensity, neonBlend) *
         deskLampPreset.intensityMul;
       booth.deskLampShadeMat.emissiveIntensity = THREE.MathUtils.lerp(
-        Math.max(baseDeskLampEmissive, 1.45),
+        Math.max(baseDeskLampEmissive, 1.38),
         baseDeskLampEmissive,
         neonBlend,
       );
       _deskLampBaseColor.setHex(deskLampPreset.lightHex);
-      _deskLampTargetColor.copy(_deskLampBaseColor).lerp(DESK_LAMP_WARM_BOOST, insideDim * 0.42);
+      _deskLampTargetColor.copy(_deskLampBaseColor).lerp(DESK_LAMP_WARM_BOOST, isCrisp ? insideDim * 0.25 : 0.35 + insideDim * 0.4);
       booth.deskLampLight.color.copy(_deskLampTargetColor);
+    }
+  };
+
+  const applyPlatformLighting = () => {
+    if (breakModeActive) {
+      platformGlow.intensity = 0;
+      return;
+    }
+    if (platformOutage) {
+      platformGlow.intensity = Math.min(basePlatformGlow * 0.14, 0.22);
+      for (let i = 0; i < booth.platformLampMaterials.length; i += 1) {
+        booth.platformLampMaterials[i].emissiveIntensity = 0.05;
+      }
+    } else {
+      platformGlow.intensity = basePlatformGlow;
+      for (let i = 0; i < booth.platformLampMaterials.length; i += 1) {
+        booth.platformLampMaterials[i].emissiveIntensity = basePlatEmissive;
+      }
     }
   };
 
@@ -446,7 +499,14 @@ export function createStationScene(
   let windowBlindClosed = false;
 
   // Polishing Final states: tap ripple, hover ring, screensaver, coffee warmth
+  let currentQualityMode: GraphicsQualityMode = 'normal';
   let lowQualityMode = false;
+  const applyRendererPixelRatio = () => {
+    const isLow = currentQualityMode === 'low';
+    renderer.setPixelRatio(
+      isLow || isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
+    );
+  };
   let coffeeWarmth = 1.0;
   let screensaverIdleSec = 0;
   let screensaverActive = false;
@@ -527,7 +587,8 @@ export function createStationScene(
     sunLight.target.position.set(0, 0, zOffset);
     sunLight.target.updateMatrixWorld();
 
-    let sunGlowIntensity = 0.75;
+    let sunGlowIntensity = 0.72;
+    const crispBoost = visualMood === 'crisp' ? 1.14 : 1.0;
     // Blend sky/sun/interior lamp across 06:00 (360) -> 12:00 (720) -> 17:30 (1050) -> 20:30 (1230)
     if (minutesFromMidnight < 600) {
       // Morning 06:00 -> 10:00
@@ -535,69 +596,69 @@ export function createStationScene(
       _colorSky.lerpColors(COLOR_MORNING_SKY, COLOR_NOON_SKY, t);
       _colorZenith.lerpColors(COLOR_MORNING_ZENITH, COLOR_NOON_ZENITH, t);
       _colorSun.lerpColors(COLOR_MORNING_SUN, COLOR_NOON_SUN, t);
-      sunGlowIntensity = THREE.MathUtils.lerp(0.82, 0.65, t);
-      sunLight.intensity = THREE.MathUtils.lerp(1.45, 1.9, t);
+      sunGlowIntensity = THREE.MathUtils.lerp(0.76, 0.6, t);
+      sunLight.intensity = THREE.MathUtils.lerp(1.05, 1.32, t) * crispBoost;
       sunLight.position.set(THREE.MathUtils.lerp(9, 2, t), THREE.MathUtils.lerp(6, 12, t), zOffset - 5);
-      hemiLight.intensity = THREE.MathUtils.lerp(0.82, 0.96, t);
-      boothLight.intensity = THREE.MathUtils.lerp(2.7, 1.9, t);
-      platformGlow.intensity = THREE.MathUtils.lerp(0.6, 0.25, t);
-      booth.boothLampMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.65, 0.35, t);
-      booth.platformLampMaterials.forEach((m) => (m.emissiveIntensity = 0.15));
+      hemiLight.intensity = THREE.MathUtils.lerp(0.50, 0.60, t) * crispBoost;
+      boothLight.intensity = THREE.MathUtils.lerp(2.4, 1.85, t);
+      platformGlow.intensity = THREE.MathUtils.lerp(0.7, 0.35, t);
+      booth.boothLampMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.62, 0.36, t);
+      booth.platformLampMaterials.forEach((m) => (m.emissiveIntensity = 0.14));
       booth.trainWindowMaterial.emissiveIntensity = 0.12;
-      booth.deskLampLight.intensity = THREE.MathUtils.lerp(0.9, 0.25, t);
-      booth.deskLampShadeMat.emissiveIntensity = THREE.MathUtils.lerp(0.6, 0.2, t);
+      booth.deskLampLight.intensity = THREE.MathUtils.lerp(1.25, 0.45, t);
+      booth.deskLampShadeMat.emissiveIntensity = THREE.MathUtils.lerp(0.65, 0.25, t);
     } else if (minutesFromMidnight < 930) {
       // Midday 10:00 -> 15:30
       _colorSky.copy(COLOR_NOON_SKY);
       _colorZenith.copy(COLOR_NOON_ZENITH);
       _colorSun.copy(COLOR_NOON_SUN);
-      sunGlowIntensity = 0.65;
-      sunLight.intensity = 1.9;
+      sunGlowIntensity = 0.6;
+      sunLight.intensity = 1.32 * crispBoost;
       sunLight.position.set(2, 12, zOffset - 5);
-      hemiLight.intensity = 0.96;
-      boothLight.intensity = 1.9;
-      platformGlow.intensity = 0.28;
-      booth.boothLampMaterial.emissiveIntensity = 0.4;
+      hemiLight.intensity = 0.62 * crispBoost;
+      boothLight.intensity = 1.85;
+      platformGlow.intensity = 0.38;
+      booth.boothLampMaterial.emissiveIntensity = 0.38;
       booth.platformLampMaterials.forEach((m) => (m.emissiveIntensity = 0.1));
       booth.trainWindowMaterial.emissiveIntensity = 0.1;
-      booth.deskLampLight.intensity = 0.22;
-      booth.deskLampShadeMat.emissiveIntensity = 0.18;
+      booth.deskLampLight.intensity = 0.42;
+      booth.deskLampShadeMat.emissiveIntensity = 0.22;
     } else if (minutesFromMidnight < 1110) {
       // Golden afternoon 15:30 -> 18:30
       const t = THREE.MathUtils.clamp((minutesFromMidnight - 930) / 180, 0, 1);
       _colorSky.lerpColors(COLOR_NOON_SKY, COLOR_SUNSET_SKY, t);
       _colorZenith.lerpColors(COLOR_NOON_ZENITH, COLOR_SUNSET_ZENITH, t);
       _colorSun.lerpColors(COLOR_NOON_SUN, COLOR_SUNSET_SUN, t);
-      sunGlowIntensity = THREE.MathUtils.lerp(0.65, 1.05, t);
-      sunLight.intensity = THREE.MathUtils.lerp(1.85, 1.32, t);
+      sunGlowIntensity = THREE.MathUtils.lerp(0.6, 0.96, t);
+      sunLight.intensity = THREE.MathUtils.lerp(1.28, 0.96, t) * crispBoost;
       sunLight.position.set(THREE.MathUtils.lerp(0, -10, t), THREE.MathUtils.lerp(11, 3.8, t), zOffset - 5.5);
-      hemiLight.intensity = THREE.MathUtils.lerp(0.92, 0.66, t);
-      boothLight.intensity = THREE.MathUtils.lerp(2.0, 3.6, t);
-      platformGlow.intensity = THREE.MathUtils.lerp(0.32, 1.9, t);
-      booth.boothLampMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.5, 1.2, t);
+      hemiLight.intensity = THREE.MathUtils.lerp(0.58, 0.44, t) * crispBoost;
+      boothLight.intensity = THREE.MathUtils.lerp(1.95, 2.95, t);
+      platformGlow.intensity = THREE.MathUtils.lerp(0.45, 2.0, t);
+      booth.boothLampMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.46, 0.98, t);
       booth.platformLampMaterials.forEach(
-        (m) => (m.emissiveIntensity = THREE.MathUtils.lerp(0.15, 0.95, t)),
+        (m) => (m.emissiveIntensity = THREE.MathUtils.lerp(0.14, 0.85, t)),
       );
-      booth.trainWindowMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.15, 0.78, t);
-      booth.deskLampLight.intensity = THREE.MathUtils.lerp(0.28, 1.6, t);
-      booth.deskLampShadeMat.emissiveIntensity = THREE.MathUtils.lerp(0.24, 0.98, t);
+      booth.trainWindowMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.14, 0.72, t);
+      booth.deskLampLight.intensity = THREE.MathUtils.lerp(0.48, 1.85, t);
+      booth.deskLampShadeMat.emissiveIntensity = THREE.MathUtils.lerp(0.28, 0.92, t);
     } else {
       // Evening / Night 18:30 -> 21:00
       const t = THREE.MathUtils.clamp((minutesFromMidnight - 1110) / 120, 0, 1);
       _colorSky.lerpColors(COLOR_SUNSET_SKY, COLOR_NIGHT_SKY, t);
       _colorZenith.lerpColors(COLOR_SUNSET_ZENITH, COLOR_NIGHT_ZENITH, t);
       _colorSun.lerpColors(COLOR_SUNSET_SUN, COLOR_NIGHT_SUN, t);
-      sunGlowIntensity = THREE.MathUtils.lerp(0.55, 0.08, t);
-      sunLight.intensity = THREE.MathUtils.lerp(1.1, 0.52, t);
+      sunGlowIntensity = THREE.MathUtils.lerp(0.5, 0.08, t);
+      sunLight.intensity = THREE.MathUtils.lerp(0.84, 0.42, t) * crispBoost;
       sunLight.position.set(-10, 5, zOffset - 6);
-      hemiLight.intensity = THREE.MathUtils.lerp(0.62, 0.42, t);
-      boothLight.intensity = THREE.MathUtils.lerp(3.8, 4.6, t);
-      platformGlow.intensity = THREE.MathUtils.lerp(2.0, 2.8, t);
-      booth.boothLampMaterial.emissiveIntensity = 1.48;
-      booth.platformLampMaterials.forEach((m) => (m.emissiveIntensity = 1.4));
-      booth.trainWindowMaterial.emissiveIntensity = 1.25;
-      booth.deskLampLight.intensity = 2.05;
-      booth.deskLampShadeMat.emissiveIntensity = 1.25;
+      hemiLight.intensity = THREE.MathUtils.lerp(0.42, 0.30, t) * crispBoost;
+      boothLight.intensity = THREE.MathUtils.lerp(3.0, 3.65, t);
+      platformGlow.intensity = THREE.MathUtils.lerp(2.1, 2.85, t);
+      booth.boothLampMaterial.emissiveIntensity = 1.18;
+      booth.platformLampMaterials.forEach((m) => (m.emissiveIntensity = 1.15));
+      booth.trainWindowMaterial.emissiveIntensity = 1.1;
+      booth.deskLampLight.intensity = 2.25;
+      booth.deskLampShadeMat.emissiveIntensity = 1.12;
     }
 
     // Weather tinting for overcast & rainy cozy mood
@@ -606,15 +667,15 @@ export function createStationScene(
       _colorZenith.lerp(new THREE.Color(0x5d6c78), 0.52);
       sunGlowIntensity *= 0.28;
       sunLight.intensity *= 0.72;
-      boothLight.intensity = Math.max(boothLight.intensity, 2.8);
+      boothLight.intensity = Math.max(boothLight.intensity, 2.4);
     } else if (currentWeather === 'hujan') {
       _colorSky.lerp(new THREE.Color(0x566573), 0.65);
       _colorZenith.lerp(new THREE.Color(0x36434f), 0.68);
       sunGlowIntensity *= 0.1;
-      sunLight.intensity *= 0.52;
-      boothLight.intensity = Math.max(boothLight.intensity, 3.5);
+      sunLight.intensity *= 0.54;
+      boothLight.intensity = Math.max(boothLight.intensity, 2.9);
       platformGlow.intensity = Math.max(platformGlow.intensity, 1.5);
-      booth.deskLampLight.intensity = Math.max(booth.deskLampLight.intensity, 1.25);
+      booth.deskLampLight.intensity = Math.max(booth.deskLampLight.intensity, 1.5);
     }
 
     // Rare eclipse / meteor shower dramatic sky tint
@@ -622,15 +683,15 @@ export function createStationScene(
       _colorSky.lerp(new THREE.Color(0x161f33), 0.84);
       _colorZenith.lerp(new THREE.Color(0x090d1a), 0.88);
       sunGlowIntensity *= 0.2;
-      sunLight.intensity *= 0.42;
-      boothLight.intensity = Math.max(boothLight.intensity, 3.8);
+      sunLight.intensity *= 0.44;
+      boothLight.intensity = Math.max(boothLight.intensity, 3.1);
       platformGlow.intensity = Math.max(platformGlow.intensity, 2.1);
-      booth.deskLampLight.intensity = Math.max(booth.deskLampLight.intensity, 1.75);
+      booth.deskLampLight.intensity = Math.max(booth.deskLampLight.intensity, 1.9);
     }
 
     // Soften harsh exterior sunlight glare inside booth when Venetian blinds are lowered
     if (!breakModeActive && windowBlindClosed) {
-      sunLight.intensity *= 0.65;
+      sunLight.intensity *= 0.68;
       sunGlowIntensity *= 0.72;
     }
 
@@ -642,12 +703,13 @@ export function createStationScene(
     basePlatEmissive =
       booth.platformLampMaterials.length > 0
         ? booth.platformLampMaterials[0].emissiveIntensity
-        : 0.2;
+        : 0.16;
     baseDeskLampLight = booth.deskLampLight.intensity;
     baseDeskLampEmissive = booth.deskLampShadeMat.emissiveIntensity;
 
-    // Immediately re-apply wall switch / power mode so clock ticks never reset booth brightness
+    // Immediately re-apply wall switch / power mode & platform lighting so clock ticks never reset brightness
     applyRoomLighting(performance.now() * 0.001);
+    applyPlatformLighting();
 
     if (scene.background instanceof THREE.Color) {
       scene.background.copy(_colorSky);
@@ -663,14 +725,14 @@ export function createStationScene(
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.copy(_colorSky);
       if (breakModeActive) {
-        scene.fog.density = currentWeather === 'hujan' ? 0.024 : currentWeather === 'mendung' ? 0.019 : 0.0115;
+        scene.fog.density = currentWeather === 'hujan' ? 0.023 : currentWeather === 'mendung' ? 0.018 : 0.0115;
       } else {
-        scene.fog.density = currentWeather === 'hujan' ? 0.028 : currentWeather === 'mendung' ? 0.021 : 0.015;
+        scene.fog.density = currentWeather === 'hujan' ? 0.027 : currentWeather === 'mendung' ? 0.020 : 0.014;
       }
     }
     sunLight.color.copy(_colorSun);
-    _colorHemiSky.copy(_colorSky).lerp(COLOR_MORNING_SUN, 0.35);
-    _colorHemiGround.setHex(0x8e7558);
+    _colorHemiSky.copy(_colorSky).lerp(COLOR_MORNING_SUN, visualMood === 'crisp' ? 0.18 : 0.38);
+    _colorHemiGround.setHex(visualMood === 'crisp' ? 0x7c766d : 0x7d654d);
     hemiLight.color.copy(_colorHemiSky);
     hemiLight.groundColor.copy(_colorHemiGround);
   };
@@ -701,10 +763,11 @@ export function createStationScene(
         pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(pointerNdc, camera);
         const hits = raycaster.intersectObjects(getActiveClickables(), false);
-        const hitTarget = pickPrioritizedHit(hits);
+        const prioritized = pickPrioritizedIntersection(hits);
+        const hitTarget = prioritized?.target ?? null;
         renderer.domElement.style.cursor = hitTarget ? 'pointer' : 'grab';
-        if (hitTarget && !lowQualityMode && hits.length > 0) {
-          hoverRingMesh.position.copy(hits[0].point).lerp(camera.position, 0.04);
+        if (prioritized && !lowQualityMode) {
+          hoverRingMesh.position.copy(prioritized.hit.point).lerp(camera.position, 0.04);
           hoverRingMesh.lookAt(camera.position);
           hoverRingMesh.visible = true;
         } else {
@@ -740,12 +803,13 @@ export function createStationScene(
         }
         return; // Ignore normal desk tool clicks while arranging
       }
-      if (slotHits.length > 0) {
-        const slotId = slotHits[0].object.userData.deskSlotId as DeskSlotId | undefined;
+      for (let i = 0; i < slotHits.length; i += 1) {
+        const sh = slotHits[i];
+        const slotId = sh.object.userData.deskSlotId as DeskSlotId | undefined;
         if (slotId && booth.deskProps.getSlotItemId(slotId)) {
           e.stopPropagation();
           if (!lowQualityMode) {
-            tapRippleMesh.position.copy(slotHits[0].point).lerp(camera.position, 0.05);
+            tapRippleMesh.position.copy(sh.point).lerp(camera.position, 0.05);
             tapRippleMesh.lookAt(camera.position);
             tapRippleMesh.scale.setScalar(0.5);
             tapRippleMesh.visible = true;
@@ -757,17 +821,17 @@ export function createStationScene(
       }
     }
     const hits = raycaster.intersectObjects(getActiveClickables(), false);
-    const target = pickPrioritizedHit(hits);
-    if (target) {
+    const prioritized = pickPrioritizedIntersection(hits);
+    if (prioritized) {
       e.stopPropagation();
-      if (!lowQualityMode && hits.length > 0) {
-        tapRippleMesh.position.copy(hits[0].point).lerp(camera.position, 0.05);
+      if (!lowQualityMode) {
+        tapRippleMesh.position.copy(prioritized.hit.point).lerp(camera.position, 0.05);
         tapRippleMesh.lookAt(camera.position);
         tapRippleMesh.scale.setScalar(0.5);
         tapRippleMesh.visible = true;
         tapRippleTimer = 0.34;
       }
-      callbacks.onObjectClick(target);
+      callbacks.onObjectClick(prioritized.target);
     }
   };
 
@@ -802,8 +866,8 @@ export function createStationScene(
     const h = Math.max(1, container.clientHeight);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    applyRendererPixelRatio();
     renderer.setSize(w, h);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
   };
   const resizeObserver = new ResizeObserver(handleResize);
   resizeObserver.observe(container);
@@ -875,22 +939,11 @@ export function createStationScene(
       );
     }
 
-    // 2b. Power flicker / emergency light / wall switch / platform lamp outage modulation
-    const targetNeon = breakModeActive || wallLightOn ? 1.0 : 0.0;
+    // 2b. Interior booth switch / power mode vs exterior platform lighting (separated cleanly)
+    const targetNeon = wallLightOn ? 1.0 : 0.0;
     neonBlend = THREE.MathUtils.damp(neonBlend, targetNeon, 14, dt);
     applyRoomLighting(elapsed);
-
-    if (platformOutage) {
-      platformGlow.intensity = Math.min(basePlatformGlow * 0.14, 0.22);
-      for (let i = 0; i < booth.platformLampMaterials.length; i += 1) {
-        booth.platformLampMaterials[i].emissiveIntensity = 0.05;
-      }
-    } else {
-      platformGlow.intensity = basePlatformGlow;
-      for (let i = 0; i < booth.platformLampMaterials.length; i += 1) {
-        booth.platformLampMaterials[i].emissiveIntensity = basePlatEmissive;
-      }
-    }
+    applyPlatformLighting();
 
     // 3. Coffee & snack gentle steam wisps
     booth.coffeeSteam.children.forEach((puff, idx) => {
@@ -1296,6 +1349,10 @@ export function createStationScene(
       wallLightOn = on;
       booth.setWallSwitchOn(on);
     },
+    setVisualMood(mode: VisualMoodMode) {
+      visualMood = mode === 'crisp' ? 'crisp' : 'cozy';
+      setTimeOfDay(timeOfDayMinutes);
+    },
     setFailedTicketVisible(visible: boolean) {
       booth.deskProps.setFailedTicketVisible(visible);
     },
@@ -1312,12 +1369,11 @@ export function createStationScene(
       booth.setWetFloorSignVisible(visible);
     },
     setGraphicsQuality(mode: GraphicsQualityMode) {
-      const isLow = mode === 'low';
+      currentQualityMode = mode === 'low' ? 'low' : 'normal';
+      const isLow = currentQualityMode === 'low';
       lowQualityMode = isLow;
       if (isLow) hoverRingMesh.visible = false;
-      renderer.setPixelRatio(
-        isLow || isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
-      );
+      applyRendererPixelRatio();
       sunLight.castShadow = !isLow && !isSoftwareGl;
       renderer.shadowMap.enabled = !isLow && !isSoftwareGl;
       weatherSys.setLowQuality(isLow);
@@ -1403,6 +1459,9 @@ export function createStationScene(
     },
     setCoffeeWarmth(level: number) {
       coffeeWarmth = level;
+    },
+    setCoffeeCupFilled(filled: boolean) {
+      booth.setCoffeeCupFilled(filled);
     },
     setEquippedTrinket(trinketId, state, albumPhotos) {
       booth.deskProps.setEquippedTrinket(trinketId, state, albumPhotos);
@@ -1538,6 +1597,7 @@ export function createStationScene(
       skyGeo.dispose();
       skyMat.dispose();
       envRT.dispose();
+      disposeCachedTextures();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);

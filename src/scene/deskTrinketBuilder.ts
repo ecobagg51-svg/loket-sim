@@ -5,6 +5,7 @@ import type {
   InteractiveTarget,
   PhotoSnapshot,
 } from '../types/game';
+import { getSharedContactShadowTexture } from './textures';
 
 export interface DeskTrinketRefs {
   group: THREE.Group;
@@ -95,7 +96,7 @@ function drawPolaroidCanvas(
 
 export function buildDeskTrinkets(
   tagClickable: (obj: THREE.Object3D, target: InteractiveTarget) => void,
-  options?: { slotId?: string },
+  options?: { slotId?: string; onStateChange?: (state: DeskTrinketState) => void },
 ): DeskTrinketRefs {
   const disposables: Array<{ dispose: () => void }> = [];
   const track = <T extends { dispose: () => void }>(item: T): T => {
@@ -119,12 +120,31 @@ export function buildDeskTrinkets(
   let interactionTimer = 0;
 
   // 1. Coaster Base Plate (Woven coaster mat — hidden when slot is empty)
-  const coasterMat = track(new THREE.MeshStandardMaterial({ color: 0xd9d0bf, roughness: 0.88 }));
+  const coasterMat = track(new THREE.MeshStandardMaterial({ color: 0xd7cbb7, roughness: 0.9 }));
   const coaster = new THREE.Mesh(track(new THREE.CylinderGeometry(0.088, 0.092, 0.006, 20)), coasterMat);
   coaster.position.y = 0.003;
   coaster.receiveShadow = true;
   coaster.visible = !slotId;
   group.add(coaster);
+
+  // Soft contact shadow directly underneath trinket coaster (uses shared cached CanvasTexture)
+  const trinketShadowMat = track(
+    new THREE.MeshBasicMaterial({
+      map: getSharedContactShadowTexture(),
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
+  const trinketShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(0.24, 0.24)), trinketShadowMat);
+  trinketShadow.rotation.x = -Math.PI / 2;
+  trinketShadow.position.y = 0.002;
+  trinketShadow.visible = !slotId;
+  trinketShadow.renderOrder = 1;
+  group.add(trinketShadow);
 
   // Arrange-mode slot indicator pad & emissive ring (only visible in Mode Tata Meja)
   const slotPadMat = track(
@@ -692,7 +712,9 @@ export function buildDeskTrinkets(
       currentTrinketId = trinketId;
       if (state) currentState = { ...currentState, ...state };
       if (albumPhotos) currentPhotos = albumPhotos;
-      coaster.visible = slotId ? Boolean(trinketId) : true;
+      const occupied = slotId ? Boolean(trinketId) : true;
+      coaster.visible = occupied;
+      trinketShadow.visible = occupied;
 
       // Update visibility of each trinket
       trinketMeshes.forEach((mesh, id) => {
@@ -746,11 +768,13 @@ export function buildDeskTrinkets(
         const active = currentState.diffuserActive;
         diffuserSteamGroup.visible = active;
         diffuserLedMat.opacity = active ? 0.9 : 0.25;
+        options?.onStateChange?.({ ...currentState });
       } else if (activeId === 'trinket_neon') {
         currentState.neonActive = !currentState.neonActive;
         const active = currentState.neonActive;
         neonLight.intensity = active ? 0.75 : 0.0;
         neonTubeMat.emissiveIntensity = active ? 1.4 : 0.15;
+        options?.onStateChange?.({ ...currentState });
       } else if (activeId === 'trinket_polaroid') {
         if (currentPhotos.length > 0) {
           const nextIdx = ((currentState.polaroidPhotoIndex ?? 0) + 1) % currentPhotos.length;
@@ -760,6 +784,7 @@ export function buildDeskTrinkets(
           polaroidTex = drawPolaroidCanvas(photo?.dataUrl, photo?.caption || 'Stasiun Kita');
           polaroidMat.map = polaroidTex;
           polaroidMat.needsUpdate = true;
+          options?.onStateChange?.({ ...currentState });
         }
       } else if (activeId === 'trinket_candy') {
         if ((currentState.candyCount ?? 5) > 0) {
@@ -767,6 +792,7 @@ export function buildDeskTrinkets(
           candyMeshes.forEach((mesh, idx) => {
             mesh.visible = idx < (currentState.candyCount ?? 0);
           });
+          options?.onStateChange?.({ ...currentState });
         }
       }
     },

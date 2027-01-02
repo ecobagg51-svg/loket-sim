@@ -249,7 +249,7 @@ export function PhoneModal({
         className="flex h-[min(88dvh,590px)] w-full max-w-[356px] flex-col overflow-hidden animate-panel-in rounded-[30px] border-[3px] border-[#c58a2c]/65 bg-[#12201b] text-[#f4efe4] shadow-2xl landscape:max-w-[490px]"
       >
         {/* Smartphone Status Bar */}
-        <div className="flex shrink-0 items-center justify-between border-b border-[#f4efe4]/10 bg-[#0d1814] px-4 py-2 text-[11px]">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#f4efe4]/10 bg-[#0d1814] px-3 py-1 text-[11px]">
           <span className="font-mono font-bold tabular-nums text-[#e8c373]">{clockLabel}</span>
           <div className="flex items-center gap-1.5 text-[#c9d3cd]">
             <Smartphone className="h-3.5 w-3.5 text-[#9ce5bf]" />
@@ -257,8 +257,8 @@ export function PhoneModal({
               HP Pribadi
             </span>
           </div>
-          <div className="flex items-center gap-1.5 text-[#c9d3cd]">
-            <Wifi className="h-3.5 w-3.5 text-[#9ce5bf]" />
+          <div className="flex items-center gap-1 text-[#c9d3cd]">
+            <Wifi className="hidden h-3.5 w-3.5 text-[#9ce5bf] sm:inline" />
             <BatteryCharging className="h-3.5 w-3.5 text-[#7ae0ac]" />
             {onOpenGuide && (
               <button
@@ -266,18 +266,18 @@ export function PhoneModal({
                 onClick={onOpenGuide}
                 aria-label="Panduan Cepat"
                 title="Panduan Cepat"
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1e332b] text-[#e8c468] hover:bg-[#2d4a3f]"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-[#1e332b] text-[#e8c468] hover:bg-[#2d4a3f] active:scale-95"
               >
-                <HelpCircle className="h-3.5 w-3.5" />
+                <HelpCircle className="h-4 w-4" />
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
               aria-label="Tutup HP Pribadi"
-              className="ml-1 flex h-7 w-7 items-center justify-center rounded-full bg-[#1e332b] text-[#f4efe4] hover:bg-[#2d4a3f]"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-[#1e332b] text-[#f4efe4] hover:bg-[#2d4a3f] active:scale-95"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -417,7 +417,7 @@ export function PhoneModal({
               <button
                 type="button"
                 onClick={() => setActiveApp('delivery')}
-                className="flex w-full items-center justify-between rounded-xl border border-[#c58a2c]/45 bg-[#293d32] px-3 py-2 text-left text-[11px] text-[#f4efe4]"
+                className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-[#c58a2c]/45 bg-[#293d32] px-3 py-2 text-left text-[11px] text-[#f4efe4] active:scale-[0.99]"
               >
                 <span className="font-semibold">
                   Kurir mengantar {activeDelivery.itemName}...
@@ -465,7 +465,7 @@ export function PhoneModal({
               <button
                 type="button"
                 onClick={onQuickSnapshot}
-                className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#c58a2c]/45 bg-[#1e332b] px-3 text-xs font-semibold text-[#e8c373] hover:bg-[#29443a]"
+                className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#c58a2c]/45 bg-[#1e332b] px-3 text-xs font-semibold text-[#e8c373] hover:bg-[#29443a] active:scale-[0.98]"
               >
                 <Camera className="h-3.5 w-3.5" />
                 <span>Jepret Foto Momen Stasiun</span>
@@ -475,7 +475,7 @@ export function PhoneModal({
         )}
 
         {/* Smartphone Bottom Navigation Bar */}
-        <div className="shrink-0 border-t border-[#f4efe4]/10 bg-[#0d1814] px-4 py-2 flex justify-center">
+        <div className="shrink-0 border-t border-[#f4efe4]/10 bg-[#0d1814] px-4 py-1.5 flex justify-center">
           <button
             type="button"
             onClick={() => {
@@ -485,7 +485,7 @@ export function PhoneModal({
                 onClose();
               }
             }}
-            className="flex min-h-[30px] w-36 items-center justify-center rounded-full bg-[#243c33] text-[11px] font-semibold text-[#d9d2c4] hover:bg-[#315245]"
+            className="flex min-h-[44px] w-40 items-center justify-center rounded-full bg-[#243c33] text-xs font-semibold text-[#d9d2c4] hover:bg-[#315245] active:scale-95"
           >
             {activeApp !== 'home' ? 'Beranda HP' : 'Tutup HP'}
           </button>

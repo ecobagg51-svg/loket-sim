@@ -56,12 +56,17 @@ export const PLATFORM_SAFETY_RESPONSES = [
 ];
 
 export function clampMood(value: number): number {
-  return Math.max(20, Math.min(100, Math.round(value)));
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+export function clampNeed(value: number): number {
+  return Math.max(0, Math.min(100, Math.round(value)));
 }
 
 export function getMoodLabel(mood: number): string {
   if (mood >= 82) return 'Segar';
   if (mood >= 55) return 'Nyaman';
+  if (mood >= 30) return 'Agak Lelah';
   return 'Butuh Kopi';
 }
 

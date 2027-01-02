@@ -92,6 +92,14 @@ export function ShiftSummaryModal({
               {formatRupiah(stats.revenue)}
             </span>
           </div>
+          {(stats.refundTotalThisShift ?? 0) > 0 && (
+            <div className="flex items-center justify-between text-[#8a3c27]">
+              <span>Potongan Refund Tunai</span>
+              <span className="font-mono font-semibold tabular-nums">
+                -{formatRupiah(stats.refundTotalThisShift ?? 0)}
+              </span>
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <span className="text-[#4a5b53]">Kas Loket Stasiun</span>
             <span className="font-mono font-semibold tabular-nums text-[#2b7352]">

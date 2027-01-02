@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Accessibility, Compass, Heart, IdCard, Languages, Luggage, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Accessibility, ChevronDown, ChevronUp, Compass, Heart, IdCard, Languages, Luggage, Users } from 'lucide-react';
 import type { CameraPreset, PassengerOrder, QrisStatus, ResponseToneId } from '../types/game';
 import { formatCategoryLabel, formatRupiah } from '../systems/ticketSystem';
 import { formatSeatRequirementLabel } from '../systems/seatMapSystem';
@@ -15,6 +15,7 @@ interface PassengerDialogCardProps {
   idVerified: boolean;
   qrisStatus: QrisStatus;
   cashChangeGiven: number;
+  topPx?: number;
   onInspectIdCard: () => void;
   onRedirectWrongCounter?: (tone?: ResponseToneId) => void;
   onRespondTone?: (tone: ResponseToneId) => void;
@@ -28,12 +29,19 @@ export function PassengerDialogCard({
   idVerified,
   qrisStatus,
   cashChangeGiven,
+  topPx,
   onInspectIdCard,
   onRedirectWrongCounter,
   onRespondTone,
 }: PassengerDialogCardProps) {
   const [showTranslation, setShowTranslation] = useState(false);
   const [hurryResponded, setHurryResponded] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    setCollapsed(false);
+    setShowTranslation(false);
+  }, [order.id]);
   const stepParts: string[] = [];
   if (order.idCard && !idVerified) stepParts.push('Cek Kartu');
   if (!ticketPrinted) {
@@ -151,9 +159,12 @@ export function PassengerDialogCard({
   }
 
   return (
-    <aside className="pointer-events-auto fixed top-[112px] left-1/2 z-20 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 animate-panel-in rounded-xl border border-[#c58a2c]/45 bg-[#f4efe4] px-4 py-2.5 text-[#182620] shadow-lg sm:top-[104px] landscape:top-[96px] landscape:max-h-[calc(100vh-114px)] landscape:max-w-sm landscape:overflow-y-auto">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+    <aside
+      style={topPx !== undefined ? { top: `${topPx}px` } : undefined}
+      className="pointer-events-auto w-full max-w-md animate-panel-in rounded-xl border border-[#c58a2c]/45 bg-[#f4efe4] px-3.5 py-2 text-[#182620] shadow-lg landscape:max-h-[42dvh] landscape:max-w-sm landscape:overflow-y-auto lg:fixed lg:left-1/2 lg:z-20 lg:w-[calc(100%-1.5rem)] lg:-translate-x-1/2 lg:px-4 lg:py-2.5 lg:landscape:max-h-none lg:landscape:max-w-md"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span className="font-semibold text-xs text-[#1e332b] sm:text-sm">
             {order.passengerName}
           </span>
@@ -212,106 +223,123 @@ export function PassengerDialogCard({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           {order.isTourist && order.translatedText && (
             <button
               type="button"
               onClick={() => setShowTranslation((v) => !v)}
-              className="inline-flex items-center gap-1 rounded bg-[#1e332b] px-1.5 py-0.5 text-[10px] font-semibold text-[#e8c373] hover:bg-[#2b483d]"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg bg-[#1e332b] px-2.5 text-[11px] font-semibold text-[#e8c373] hover:bg-[#2b483d] active:scale-95"
               title="Terjemahkan dialog"
             >
-              <Languages className="h-3 w-3" />
+              <Languages className="h-3.5 w-3.5" />
               <span>{showTranslation ? 'EN' : 'ID'}</span>
             </button>
           )}
           <span className="text-[11px] font-medium text-[#52615a]">{paymentLabel}</span>
-        </div>
-      </div>
-
-      <p className="mt-1 text-xs leading-snug text-[#273831] sm:text-[13px]">{renderMessage()}</p>
-      {order.contextualNoteLine && !order.isTourist && (
-        <p className="mt-0.5 text-[11px] leading-snug text-[#4d5d55]">{order.contextualNoteLine}</p>
-      )}
-      {order.isStudyTourGroup && order.rosterNames && order.rosterNames.length > 0 && (
-        <div className="mt-1.5 rounded-lg border border-[#c58a2c]/35 bg-[#ebe2cf] px-2.5 py-1 text-[10px] text-[#2c3f36]">
-          <span className="font-bold">Daftar Peserta ({order.rosterNames.length}): </span>
-          <span>{order.rosterNames.join(', ')}</span>
-        </div>
-      )}
-      {order.isRegular && order.specialNote && (
-        <p className="mt-1 text-[11px] italic text-[#5e655d]">“{order.specialNote}”</p>
-      )}
-
-      <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[#1e332b]/12 pt-1.5 text-[11px] text-[#4e5f57]">
-        <span className="font-mono font-semibold tabular-nums text-[#1e332b]">
-          {order.serviceType === 'wrong_counter'
-            ? order.wrongCounterDestination ?? 'Loket Sebelah'
-            : order.serviceType === 'refund'
-              ? `Admin ${formatRupiah(order.refundAdminFee)}`
-              : `Total ${formatRupiah(order.totalPrice)}`}
-        </span>
-
-        {order.serviceType === 'wrong_counter' && onRedirectWrongCounter ? (
-          <div className="flex flex-wrap items-center justify-end gap-1">
-            {RESPONSE_TONES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onRedirectWrongCounter(t.id)}
-                className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 text-[10px] font-bold shadow-sm active:scale-95 ${t.buttonClass}`}
-              >
-                <Compass className="h-3 w-3" />
-                <span>{t.label}</span>
-              </button>
-            ))}
-          </div>
-        ) : order.idCard ? (
           <button
             type="button"
-            onClick={onInspectIdCard}
-            className={`flex min-h-[28px] items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold ${
-              idVerified
-                ? 'bg-[#2b7352]/15 text-[#2b7352]'
-                : 'bg-[#1e332b] text-[#e8c373] hover:bg-[#2b483d]'
-            }`}
+            onClick={() => setCollapsed((v) => !v)}
+            aria-label={collapsed ? 'Perluas dialog penumpang' : 'Ciutkan dialog penumpang'}
+            aria-expanded={!collapsed}
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#1e332b]/15 bg-[#e8decb] text-[#1e332b] hover:bg-[#ddd0b8] active:scale-95"
           >
-            <IdCard className="h-3.5 w-3.5" />
-            <span>{idVerified ? 'Kartu Terverifikasi' : 'Lihat Kartu'}</span>
+            {collapsed ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronUp className="h-4 w-4" />
+            )}
           </button>
-        ) : (
-          <span className="truncate">
-            {stepParts.length > 0 ? stepParts.join(' · ') : 'Siap diserahkan'}
-          </span>
-        )}
+        </div>
       </div>
 
-      {/* Optional quick tone buttons for hurried/delay-affected/wrong-date passengers */}
-      {order.serviceType !== 'wrong_counter' &&
-        (order.isDelayAffected ||
-          order.isFreeReschedule ||
-          order.isWrongDateTicket ||
-          order.quantity >= 3) &&
-        onRespondTone &&
-        hurryResponded !== order.id && (
-          <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[#1e332b]/10 pt-1.5">
-            <span className="text-[10px] font-semibold text-[#5a665f]">Nada tanggapan:</span>
-            <div className="flex gap-1">
-              {RESPONSE_TONES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    setHurryResponded(order.id);
-                    onRespondTone(t.id);
-                  }}
-                  className={`min-h-[28px] rounded-md px-2 text-[10px] font-bold active:scale-95 ${t.buttonClass}`}
-                >
-                  {t.label}
-                </button>
-              ))}
+      {!collapsed && (
+        <>
+          <p className="mt-1 text-xs leading-snug text-[#273831] sm:text-[13px]">{renderMessage()}</p>
+          {order.contextualNoteLine && !order.isTourist && (
+            <p className="mt-0.5 text-[11px] leading-snug text-[#4d5d55]">{order.contextualNoteLine}</p>
+          )}
+          {order.isStudyTourGroup && order.rosterNames && order.rosterNames.length > 0 && (
+            <div className="mt-1.5 rounded-lg border border-[#c58a2c]/35 bg-[#ebe2cf] px-2.5 py-1 text-[10px] text-[#2c3f36]">
+              <span className="font-bold">Daftar Peserta ({order.rosterNames.length}): </span>
+              <span>{order.rosterNames.join(', ')}</span>
             </div>
+          )}
+          {order.isRegular && order.specialNote && (
+            <p className="mt-1 text-[11px] italic text-[#5e655d]">“{order.specialNote}”</p>
+          )}
+
+          <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[#1e332b]/12 pt-1.5 text-[11px] text-[#4e5f57]">
+            <span className="font-mono font-semibold tabular-nums text-[#1e332b]">
+              {order.serviceType === 'wrong_counter'
+                ? order.wrongCounterDestination ?? 'Loket Sebelah'
+                : order.serviceType === 'refund'
+                  ? `Admin ${formatRupiah(order.refundAdminFee)}`
+                  : `Total ${formatRupiah(order.totalPrice)}`}
+            </span>
+
+            {order.serviceType === 'wrong_counter' && onRedirectWrongCounter ? (
+              <div className="flex flex-wrap items-center justify-end gap-1">
+                {RESPONSE_TONES.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onRedirectWrongCounter(t.id)}
+                    className={`inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold shadow-sm active:scale-95 ${t.buttonClass}`}
+                  >
+                    <Compass className="h-3.5 w-3.5" />
+                    <span>{t.label}</span>
+                  </button>
+                ))}
+              </div>
+            ) : order.idCard ? (
+              <button
+                type="button"
+                onClick={onInspectIdCard}
+                className={`flex min-h-[44px] items-center gap-1 rounded-lg px-3 text-[11px] font-semibold active:scale-95 ${
+                  idVerified
+                    ? 'bg-[#2b7352]/15 text-[#2b7352]'
+                    : 'bg-[#1e332b] text-[#e8c373] hover:bg-[#2b483d]'
+                }`}
+              >
+                <IdCard className="h-3.5 w-3.5" />
+                <span>{idVerified ? 'Kartu Terverifikasi' : 'Lihat Kartu'}</span>
+              </button>
+            ) : (
+              <span className="truncate">
+                {stepParts.length > 0 ? stepParts.join(' · ') : 'Siap diserahkan'}
+              </span>
+            )}
           </div>
-        )}
+
+          {/* Optional quick tone buttons for hurried/delay-affected/wrong-date passengers */}
+          {order.serviceType !== 'wrong_counter' &&
+            (order.isDelayAffected ||
+              order.isFreeReschedule ||
+              order.isWrongDateTicket ||
+              order.quantity >= 3) &&
+            onRespondTone &&
+            hurryResponded !== order.id && (
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#1e332b]/10 pt-1.5">
+                <span className="text-[10px] font-semibold text-[#5a665f]">Nada tanggapan:</span>
+                <div className="flex flex-wrap gap-1">
+                  {RESPONSE_TONES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setHurryResponded(order.id);
+                        onRespondTone(t.id);
+                      }}
+                      className={`min-h-[44px] rounded-lg px-2.5 text-[11px] font-bold active:scale-95 ${t.buttonClass}`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+        </>
+      )}
     </aside>
   );
 }

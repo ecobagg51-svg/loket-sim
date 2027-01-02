@@ -1,5 +1,6 @@
 import { Radio, ShieldAlert, Volume2, VolumeX, X } from 'lucide-react';
 import type { HtDispatchMessage } from '../types/game';
+import { useModalOpenGuard } from './useModalOpenGuard';
 
 interface HtModalProps {
   messages: HtDispatchMessage[];
@@ -18,13 +19,19 @@ export function HtModal({
   onReportPlatformSafety,
   onClose,
 }: HtModalProps) {
+  const { safeClose, backdropProps, dialogProps } = useModalOpenGuard(true, onClose);
+
   return (
-    <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f1914]/76 p-3 sm:p-4">
+    <div
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f1914]/76 p-3 sm:p-4"
+      {...backdropProps}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="ht-title"
-        className="flex max-h-[86vh] w-full max-w-sm flex-col animate-panel-in rounded-2xl border border-[#c58a2c]/55 bg-[#1b2d26] text-[#f4efe4] shadow-2xl"
+        className="flex max-h-[88dvh] w-full max-w-sm flex-col animate-panel-in rounded-2xl border border-[#c58a2c]/55 bg-[#1b2d26] text-[#f4efe4] shadow-2xl"
+        {...dialogProps}
       >
         <div className="flex items-center justify-between border-b border-[#f4efe4]/12 px-4 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -51,7 +58,7 @@ export function HtModal({
                 onClick={onToggleHtMute}
                 aria-label={htMuted ? 'Nyalakan bunyi HT' : 'Senyapkan bunyi HT'}
                 title={htMuted ? 'Nyalakan bunyi HT' : 'Senyapkan bunyi HT'}
-                className={`flex h-10 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
+                className={`flex min-h-[44px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
                   htMuted
                     ? 'bg-[#a8523a]/30 text-[#f3b6a4] border border-[#a8523a]/50'
                     : 'bg-[#2b483d] text-[#d5e3dc] hover:bg-[#35594b]'
@@ -63,9 +70,9 @@ export function HtModal({
             )}
             <button
               type="button"
-              onClick={onClose}
+              onClick={safeClose}
               aria-label="Tutup radio HT"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-[#d8d0c0] hover:bg-[#2a453a]"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#d8d0c0] hover:bg-[#2a453a]"
             >
               <X className="h-5 w-5" />
             </button>
@@ -102,7 +109,7 @@ export function HtModal({
             <button
               type="button"
               onClick={onReportPlatformSafety}
-              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#7ae0ac]/40 bg-[#244e3c] px-4 text-xs font-bold text-[#e6f7ee] hover:bg-[#2d614a]"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#7ae0ac]/40 bg-[#244e3c] px-4 text-xs font-bold text-[#e6f7ee] hover:bg-[#2d614a]"
             >
               <ShieldAlert className="h-4 w-4 text-[#8be6b8]" />
               <span>Ingatkan Batas Aman Peron</span>
@@ -111,15 +118,15 @@ export function HtModal({
           <button
             type="button"
             onClick={onTriggerAnnouncement}
-            className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#c58a2c] px-4 text-xs font-bold text-[#15241e] hover:bg-[#d89c3b]"
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#c58a2c] px-4 text-xs font-bold text-[#15241e] hover:bg-[#d89c3b]"
           >
             <Volume2 className="h-4 w-4" />
             <span>Bunyikan Pengumuman PA</span>
           </button>
           <button
             type="button"
-            onClick={onClose}
-            className="min-h-[40px] w-full rounded-xl border border-[#f4efe4]/18 bg-[#233930] px-4 text-xs font-semibold text-[#f4efe4] hover:bg-[#2d4a3e]"
+            onClick={safeClose}
+            className="min-h-[44px] w-full rounded-xl border border-[#f4efe4]/18 bg-[#233930] px-4 text-xs font-semibold text-[#f4efe4] hover:bg-[#2d4a3e]"
           >
             Tutup
           </button>

@@ -103,6 +103,37 @@ export const RESCHEDULE_ADMIN_FEE = 5000;
 export const REFUND_ADMIN_RATE = 0.25;
 
 export const RUPIAH_DENOMINATIONS = [1000, 2000, 5000, 10000, 20000, 50000, 100000];
+const CHANGE_DENOMINATIONS_DESC = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500] as const;
+
+export function buildCashChangeBills(amount: number): number[] {
+  let rem = Math.max(0, Math.round(amount));
+  if (rem <= 0) return [];
+  const bills: number[] = [];
+  for (const denom of CHANGE_DENOMINATIONS_DESC) {
+    while (rem >= denom) {
+      bills.push(denom);
+      rem -= denom;
+    }
+  }
+  return bills;
+}
+
+export function getExpectedCashChangeForOrder(
+  order: PassengerOrder | null | undefined,
+): number {
+  if (!order || order.serviceType === 'wrong_counter') return 0;
+  if (order.serviceType === 'refund') {
+    return Math.max(0, Math.round(order.refundAmount));
+  }
+  if (order.paymentMethod !== 'tunai' || order.isFreeReschedule) return 0;
+  return Math.max(0, Math.round(order.expectedChange));
+}
+
+export function buildAutoChangeBillsForOrder(
+  order: PassengerOrder | null | undefined,
+): number[] {
+  return buildCashChangeBills(getExpectedCashChangeForOrder(order));
+}
 
 export const DEPARTURE_TIMES_PAGI = ['06:40', '08:15', '09:50', '11:20', '12:45'];
 export const DEPARTURE_TIMES_SORE = ['14:10', '15:35', '17:05', '18:40', '20:15'];
@@ -1017,7 +1048,7 @@ export function buildSuggestedDraft(
   let selectedSeats: string[] = [];
   let seatLabel = generateSeatLabel(targetClass, order.quantity);
 
-  if (options?.pickSeats && (order.serviceType === 'ticket' || order.serviceType === 'reschedule')) {
+  if (options?.pickSeats && order.serviceType === 'ticket') {
     const layout = buildCoachLayout(
       targetClass,
       direction,

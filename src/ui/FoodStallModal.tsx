@@ -1,9 +1,10 @@
 import { Ticket } from 'lucide-react';
-import { getMenuForStall, getStallTitle } from '../systems/breakModeSystem';
+import { getFoodNeedBoosts, getMenuForStall, getStallTitle } from '../systems/breakModeSystem';
 import { formatRupiah } from '../systems/ticketSystem';
 import type { FoodItemId, FoodStallId, StationId, WeatherType } from '../types/game';
 import { FoodIcon } from './FoodIcons';
 import { PersonalBalanceAlert } from './PersonalBalanceAlert';
+import { useModalOpenGuard } from './useModalOpenGuard';
 
 interface FoodStallModalProps {
   stall: FoodStallId;
@@ -32,6 +33,7 @@ export function FoodStallModal({
   onBuyFood,
   onClose,
 }: FoodStallModalProps) {
+  const { safeClose, backdropProps, dialogProps } = useModalOpenGuard(true, onClose);
   const { title, subtitle } = getStallTitle(stall, stationId);
   const items = getMenuForStall(stall, weather, hour, stationId);
   const cheapest = items.reduce<number | undefined>(
@@ -42,12 +44,16 @@ export function FoodStallModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d1713]/85 p-3 sm:p-4"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0d1713]/85 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      {...backdropProps}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#c58a2c]/65 bg-[#f4efe4] text-[#1e2d26] shadow-2xl">
+      <div
+        className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#c58a2c]/65 bg-[#f4efe4] text-[#1e2d26] shadow-2xl"
+        {...dialogProps}
+      >
         <div className="flex items-center justify-between border-b border-[#d6cab2] bg-[#1e332b] px-4 py-3 text-[#f4efe4]">
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-widest text-[#e6c17d]">
@@ -58,8 +64,8 @@ export function FoodStallModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="min-h-[40px] rounded-xl border border-[#f4efe4]/25 bg-[#15241e] px-3 text-xs font-semibold text-[#f4efe4] active:scale-95"
+            onClick={safeClose}
+            className="min-h-[44px] min-w-[44px] rounded-xl border border-[#f4efe4]/25 bg-[#15241e] px-3 text-xs font-semibold text-[#f4efe4] active:scale-95"
           >
             Tutup
           </button>
@@ -92,6 +98,7 @@ export function FoodStallModal({
         <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
           {items.map((item) => {
             const affordable = personalBalance >= item.price;
+            const { hungerBoost, thirstBoost, moodBoost } = getFoodNeedBoosts(item);
             return (
               <div
                 key={item.id}
@@ -112,9 +119,14 @@ export function FoodStallModal({
                       {item.description}
                     </p>
                     <div className="mt-1 flex flex-wrap gap-x-2 text-[10px] font-semibold">
-                      <span className="text-[#1f5c3e]">+Energi {item.energyBoost}%</span>
+                      {hungerBoost > 0 && (
+                        <span className="text-[#1f5c3e]">+Kenyang {hungerBoost}%</span>
+                      )}
+                      {thirstBoost > 0 && (
+                        <span className="text-[#0e6b63]">+Segar {thirstBoost}%</span>
+                      )}
                       <span aria-hidden="true" className="text-[#8a8376]">·</span>
-                      <span className="text-[#7c500d]">+Mood {item.moodBoost}%</span>
+                      <span className="text-[#7c500d]">+Mood {moodBoost}%</span>
                     </div>
                   </div>
                   <button

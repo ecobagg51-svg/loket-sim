@@ -394,7 +394,7 @@ export function buildOutsideRoad(
     for (let d = 1.5; d < RAMP_LEN - 2; d += 3.0) {
       const rampDash = new THREE.Mesh(track(new THREE.PlaneGeometry(1.7, 0.14)), roadLineMat);
       rampDash.rotation.x = -Math.PI / 2;
-      rampDash.position.set(dir * d, 0.048, 0);
+      rampDash.position.set(dir * d, 0.052, 0);
       endGrp.add(rampDash);
     }
     root.add(endGrp);
@@ -406,13 +406,13 @@ export function buildOutsideRoad(
   addBox(root, 52, 0.04, 0.7, shoulderMat, 0, -0.06, -10.05);
   addBox(root, 52, 0.04, 0.85, shoulderMat, 0, -0.06, -17.15);
 
-  // White dashed centerline & solid shoulder edge markings (polygonOffset prevents Z-fighting)
+  // White dashed centerline & solid shoulder edge markings (clear vertical separation prevents Z-fighting)
   const dashGeo = track(new THREE.PlaneGeometry(1.7, 0.14));
   const dashCount = 17;
   const dashMesh = new THREE.InstancedMesh(dashGeo, roadLineMat, dashCount);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < dashCount; i += 1) {
-    dummy.position.set(-24 + i * 3.0, ROAD_Y + 0.008, ROAD_CENTER_Z);
+    dummy.position.set(-24 + i * 3.0, ROAD_Y + 0.012, ROAD_CENTER_Z);
     dummy.rotation.set(-Math.PI / 2, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
@@ -425,7 +425,7 @@ export function buildOutsideRoad(
   [-10.62, -16.58].forEach((lz) => {
     const edgeLine = new THREE.Mesh(track(new THREE.PlaneGeometry(51.5, 0.1)), roadLineMat);
     edgeLine.rotation.x = -Math.PI / 2;
-    edgeLine.position.set(0, ROAD_Y + 0.008, lz);
+    edgeLine.position.set(0, ROAD_Y + 0.012, lz);
     root.add(edgeLine);
   });
 
@@ -466,7 +466,7 @@ export function buildOutsideRoad(
   for (let s = 0; s < 6; s += 1) {
     const stripe = new THREE.Mesh(track(new THREE.PlaneGeometry(2.1, 0.44)), roadLineMat);
     stripe.rotation.x = -Math.PI / 2;
-    stripe.position.set(7.8, ROAD_Y + 0.01, -11.05 - s * 1.0);
+    stripe.position.set(7.8, ROAD_Y + 0.018, -11.05 - s * 1.0);
     root.add(stripe);
   }
 
@@ -617,7 +617,7 @@ export function buildOutsideRoad(
     const p = new THREE.Mesh(track(new THREE.CircleGeometry(0.85, 14)), puddleMat);
     p.rotation.x = -Math.PI / 2;
     p.rotation.z = ry;
-    p.position.set(px, ROAD_Y + 0.009, pz);
+    p.position.set(px, ROAD_Y + 0.006, pz);
     p.scale.set(sx, sz, 1);
     p.visible = false;
     root.add(p);
@@ -743,8 +743,20 @@ export function buildOutsideRoad(
       waitTimer: 11.5,
     },
   ];
+  const getCrosserGroundY = (z: number): number => {
+    if (z <= -17.0) return 0.04;
+    if (z < -16.7) {
+      const t = (z - -17.0) / 0.3;
+      return THREE.MathUtils.lerp(0.04, ROAD_Y + 0.002, t);
+    }
+    if (z > -10.3) {
+      const t = Math.min(1, (z - -10.3) / 0.4);
+      return THREE.MathUtils.lerp(ROAD_Y + 0.002, 0.015, t);
+    }
+    return ROAD_Y + 0.002;
+  };
   crossers.forEach((cr) => {
-    cr.npc.root.position.set(cr.x, 0.02, cr.z);
+    cr.npc.root.position.set(cr.x, getCrosserGroundY(cr.z), cr.z);
     cr.npc.root.visible = false;
     root.add(cr.npc.root);
   });
@@ -992,7 +1004,7 @@ export function buildOutsideRoad(
       streetLampGlowMats.push(glowMat);
       const pool = new THREE.Mesh(track(new THREE.CircleGeometry(3.2, 18)), glowMat);
       pool.rotation.x = -Math.PI / 2;
-      pool.position.set(px, ROAD_Y + 0.015, poleZ + 1.9);
+      pool.position.set(px, ROAD_Y + 0.024, poleZ + 1.9);
       root.add(pool);
 
       if (idx < 2) {
@@ -1456,7 +1468,7 @@ export function buildOutsideRoad(
             // Alternate crossing direction cleanly
             cr.dir = cr.dir === 1 ? -1 : 1;
             cr.z = cr.dir === 1 ? -17.75 : -9.65;
-            cr.npc.root.position.set(cr.x, 0.02, cr.z);
+            cr.npc.root.position.set(cr.x, getCrosserGroundY(cr.z), cr.z);
             cr.npc.root.rotation.y = cr.dir === 1 ? 0 : Math.PI;
             cr.npc.root.visible = true;
             cr.active = true;
@@ -1464,7 +1476,7 @@ export function buildOutsideRoad(
           continue;
         }
         cr.z += cr.dir * cr.speed * dt;
-        cr.npc.root.position.set(cr.x, 0.02, cr.z);
+        cr.npc.root.position.set(cr.x, getCrosserGroundY(cr.z), cr.z);
         const stride = Math.sin(elapsed * 6.5 + cr.phase) * 0.44;
         cr.npc.leftLeg.rotation.x = stride;
         cr.npc.rightLeg.rotation.x = -stride;

@@ -4,7 +4,6 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutGrid } from 'lucide-react';
 import { createStationScene, type SceneController } from './scene/createScene';
 import { soundEngine } from './audio/soundEngine';
 import { setHapticsEnabled, triggerHaptic } from './systems/hapticSystem';
@@ -31,6 +30,7 @@ import {
 } from './systems/careerSystem';
 import { SHOP_ITEMS } from './systems/shopSystem';
 import {
+  buildAutoChangeBillsForOrder,
   buildSuggestedDraft,
   createInitialDraft,
   evaluateTransaction,
@@ -43,6 +43,7 @@ import { createDefaultTrinketState, DESK_TRINKETS } from './systems/deskTrinketS
 import {
   cloneDeskSlots,
   createEmptyDeskSlots,
+  DESK_SLOT_IDS,
   findFirstEmptySlot,
   findSlotContainingItem,
   getDeskSlotDef,
@@ -75,6 +76,7 @@ import {
 } from './systems/shiftLogSystem';
 import {
   clampMood,
+  clampNeed,
   createLostItemRecord,
   getCatMoodBoost,
   LOST_ITEM_LABELS,
@@ -151,6 +153,7 @@ import {
   BREAK_DURATION_GAME_MINUTES,
   getBreakSchedule,
   getFoodItemById,
+  getFoodNeedBoosts,
   isWithinBreakWindow,
 } from './systems/breakModeSystem';
 import { getInteractiveLabel } from './systems/deskInteractionSystem';
@@ -270,6 +273,7 @@ import { QuickGuideModal } from './ui/QuickGuideModal';
 import { StampBookModal } from './ui/StampBookModal';
 import { TransitionOverlay } from './ui/TransitionOverlay';
 import { TutorialHint } from './ui/TutorialHint';
+import { PlayerNeedsHud } from './ui/PlayerNeedsHud';
 import {
   TUTORIAL_COMPLETE_AUTO_HIDE_MS,
   getTutorialStepByIndex,
@@ -292,6 +296,8 @@ function createEmptyShiftStats(eventActive: boolean): ShiftStats {
     passengersServed: 0,
     ticketsSold: 0,
     revenue: 0,
+    cashRevenue: 0,
+    qrisRevenue: 0,
     accuracySum: 0,
     perfectCount: 0,
     eventActive,
@@ -311,6 +317,7 @@ function createEmptyShiftStats(eventActive: boolean): ShiftStats {
     lostPersonsReunitedThisShift: 0,
     quizCorrectThisShift: 0,
     inspectionsPassedThisShift: 0,
+    refundTotalThisShift: 0,
   };
 }
 
@@ -379,7 +386,10 @@ export default function App() {
   const [activeStationId, setActiveStationId] = useState<StationId>(
     initialLoaded?.activeStationId ?? 'pinggiran',
   );
-  const [mood, setMood] = useState<number>(initialLoaded?.mood ?? 88);
+  const [mood, setMood] = useState<number>(initialLoaded?.mood ?? 85);
+  const [hunger, setHunger] = useState<number>(initialLoaded?.hunger ?? 80);
+  const [thirst, setThirst] = useState<number>(initialLoaded?.thirst ?? 80);
+  const [deskCoffeeFull, setDeskCoffeeFull] = useState<boolean>(true);
   const [regularRelations, setRegularRelations] = useState<Record<RegularId, RegularRelation>>(
     initialLoaded?.regularRelations ?? createInitialRegularRelations(),
   );
@@ -403,7 +413,6 @@ export default function App() {
   } | null>(null);
   const [trayGiftLabel, setTrayGiftLabel] = useState<string | null>(null);
   const [htMessages, setHtMessages] = useState<HtDispatchMessage[]>([]);
-  const [htAlertActive, setHtAlertActive] = useState(false);
   const [isResting, setIsResting] = useState(false);
   const [paperOut, setPaperOut] = useState(false);
   const printsSinceRefillRef = useRef(0);
@@ -568,7 +577,7 @@ export default function App() {
   const [outdoorNoticeOpen, setOutdoorNoticeOpen] = useState(false);
   const [photoBoothOpen, setPhotoBoothOpen] = useState(false);
   // Preserved passively for backward compatibility with saves that claimed vouchers/codes earlier
-  const [redeemedCodes] = useState<string[]>(
+  const [redeemedCodes, setRedeemedCodes] = useState<string[]>(
     initialLoaded?.redeemedCodes ?? [],
   );
   const [breakFoodVouchers, setBreakFoodVouchers] = useState<number>(
@@ -580,6 +589,7 @@ export default function App() {
   const [quickGuideOpen, setQuickGuideOpen] = useState(false);
   const [stampBookOpen, setStampBookOpen] = useState(false);
   const [hudHidden, setHudHidden] = useState(false);
+  const [orderBannerHeight, setOrderBannerHeight] = useState(58);
   const [collectedGreetingCards, setCollectedGreetingCards] = useState<string[]>(
     initialLoaded?.collectedGreetingCards ?? [],
   );
@@ -737,10 +747,13 @@ export default function App() {
   const catFeedToggleRef = useRef(false);
   const shiftEndedPendingRef = useRef(false);
   const autoFilledOrderIdRef = useRef<string | null>(null);
+  const autoFilledCashOrderIdRef = useRef<string | null>(null);
   const transitionMidTimerRef = useRef<number | null>(null);
   const transitionEndTimerRef = useRef<number | null>(null);
   const tutorialInteractTriggeredRef = useRef(false);
   const tutorialAutoTimerRef = useRef<number | null>(null);
+  const hungerDecayAccRef = useRef(0);
+  const thirstDecayAccRef = useRef(0);
 
   const anyModalOpen =
     settingsOpen ||
@@ -802,6 +815,9 @@ export default function App() {
     lostPerson,
     activeQuiz,
     mood,
+    hunger,
+    thirst,
+    deskCoffeeFull,
     shiftStats,
     activeDeskSnack,
     specialEvent,
@@ -848,6 +864,9 @@ export default function App() {
     lostPerson,
     activeQuiz,
     mood,
+    hunger,
+    thirst,
+    deskCoffeeFull,
     shiftStats,
     activeDeskSnack,
     specialEvent,
@@ -890,6 +909,8 @@ export default function App() {
         savingsGoalId,
         activeStationId,
         mood,
+        hunger,
+        thirst,
         regularRelations,
         lostFoundHistory,
         journalStats,
@@ -950,6 +971,7 @@ export default function App() {
       };
       writeSaveData(data);
       setSavedData(data);
+      return data;
     },
     [
       activeDeskSnack,
@@ -967,6 +989,8 @@ export default function App() {
       lostFoundHistory,
       monthlyProgress,
       mood,
+      hunger,
+      thirst,
       ownedItems,
       paperRollReserve,
       personalBalance,
@@ -1025,6 +1049,182 @@ export default function App() {
       personalRecords,
     ],
   );
+
+  const applySaveDataToState = useCallback(
+    (
+      data: SaveData,
+      options?: {
+        clearSavedRecord?: boolean;
+        tutorialStepOverride?: number | null;
+      },
+    ) => {
+      const ensured = ensureYearModifiers(data.yearlyModifiers ?? {}, data.year);
+      const cal = getCalendarInfo(data.year, data.dayOfYear, ensured.modifiers);
+      const ownedTrinketList = data.ownedTrinkets ?? [];
+      const restoredSlots = normalizeDeskSlots(
+        data.deskSlots,
+        data.activeTrinketId ?? null,
+        ownedTrinketList,
+      );
+      const restoredPresets = normalizeDeskPresets(data.deskPresets, ownedTrinketList);
+      const restoredTrinketState = data.trinketState ?? createDefaultTrinketState();
+      const restoredActiveTrinketId = getFirstPlacedItemId(restoredSlots);
+      const restoredAlbum = data.photoAlbum ?? [];
+      const restoredCustomization = data.customization ?? createInitialCustomization();
+      const restoredMiniatures = data.unlockedMiniatures ?? ['mini_c28'];
+      const restoredDeskSnack = data.activeDeskSnack ?? null;
+      const restoredWallLight = data.wallLightOn ?? true;
+      const restoredStickyNote = data.stickyNoteText ?? '';
+      const restoredOutdoorNotice = data.outdoorNoticeText ?? 'Kerja Santai Tetap Teliti';
+      const restoredBlindClosed = Boolean(data.windowBlindClosed);
+      const restoredTutDone = data.hasCompletedTutorial ?? true;
+      const nextSettings: GameSettings = { ...DEFAULT_SETTINGS, ...data.settings };
+
+      setSavedData(options?.clearSavedRecord ? null : data);
+      setSettings(nextSettings);
+      setYear(data.year);
+      setDayOfYear(data.dayOfYear);
+      setBalance(data.balance);
+      setPersonalBalance(data.personalBalance);
+      setTotalPassengersServed(data.totalPassengersServed);
+      setTotalTicketsSold(data.totalTicketsSold);
+      setTotalShiftsCompleted(data.totalShiftsCompleted);
+      setTotalAccuracySum(data.totalAccuracySum);
+      setCareerRank(data.careerRank);
+      setMonthlyProgress(data.monthlyProgress);
+      setYearlyModifiers(ensured.map);
+      setShiftStats(createEmptyShiftStats(Boolean(cal.activeEvent)));
+      setOwnedItems(data.ownedItems);
+      setSavingsGoalId(data.savingsGoalId);
+      setActiveStationId(data.activeStationId);
+      setMood(data.mood ?? 85);
+      setHunger(data.hunger ?? 80);
+      setThirst(data.thirst ?? 80);
+      setDeskCoffeeFull(true);
+      hungerDecayAccRef.current = 0;
+      thirstDecayAccRef.current = 0;
+      setRegularRelations(data.regularRelations);
+      setLostFoundHistory(data.lostFoundHistory);
+      setJournalStats(data.journalStats);
+      setUnlockedAchievements(data.unlockedAchievements);
+      setStaffRelations(data.staffRelations ?? createInitialStaffRelations());
+      setPaperRollReserve(data.paperRollReserve ?? 3);
+      setInspectionHistory(data.inspectionHistory ?? []);
+      setCatFeedCount(data.catFeedCount ?? 0);
+      setQuizScore(data.quizScore ?? 0);
+      setWeeklyReviews(
+        data.weeklyReviews && data.weeklyReviews.length > 0
+          ? data.weeklyReviews
+          : createInitialWeeklyReviews(),
+      );
+      setStaffLogNotes(data.staffLogNotes ?? []);
+      setCustomization(restoredCustomization);
+      setSnackStock(data.snackStock ?? createInitialSnackStock());
+      setActiveDeskSnack(restoredDeskSnack);
+      setUnlockedMiniatures(restoredMiniatures);
+      setPhotoAlbum(restoredAlbum);
+      setSavingsAccount(data.savingsAccount ?? createInitialSavingsAccount());
+      setRushHourBest(data.rushHourBest ?? createEmptyRushHourRecord());
+      setYearlyWrappedHistory(data.yearlyWrappedHistory ?? []);
+      setLegacyHistory(data.legacyHistory ?? []);
+      setLegacyCount(data.legacyCount ?? 0);
+      setEndlessMode(Boolean(data.endlessMode));
+      setYearlyAccumulator(data.yearlyAccumulator ?? createEmptyYearlyAccumulator());
+      setStaffGroupReplies(data.staffGroupReplies ?? {});
+      setMBankingTxns(data.mbankingTxns ?? []);
+      setMonthlyBills(
+        data.monthlyBills ?? { monthKey: `${cal.year}-${cal.month}`, paidIds: [] },
+      );
+      setCrosswordState(
+        data.crosswordState ?? { completedDayKeys: [], totalSolved: 0 },
+      );
+      setPreferredPhotoFilter(data.preferredPhotoFilter ?? 'normal');
+      setToneStats(data.toneStats ?? { ramah: 0, santai: 0, tegas: 0 });
+      setStickyNoteText(restoredStickyNote);
+      setWallLightOn(restoredWallLight);
+      setClosingBalanceHistory(data.closingBalanceHistory ?? []);
+      setStampInkLevel(data.stampInkLevel ?? 20);
+      setLockerItems(data.lockerItems ?? ['dompet', 'tas_kecil', 'jas_hujan']);
+      setQuickInquiryCount(data.quickInquiryCount ?? 0);
+      setSleepingWokenCount(data.sleepingWokenCount ?? 0);
+      setCollectedGreetingCards(data.collectedGreetingCards ?? []);
+      setWindowBlindClosed(restoredBlindClosed);
+      setPlatformSafetyReports(data.platformSafetyReports ?? 0);
+      setHasCompletedTutorial(restoredTutDone);
+      setStaffName(data.staffName ?? 'Petugas');
+      setHasUsedFreeRename(Boolean(data.hasUsedFreeRename));
+      setPersonalRecords(
+        data.personalRecords ?? createInitialPersonalRecords(data.personalBalance),
+      );
+      setOwnedTrinkets(ownedTrinketList);
+      setDeskSlots(restoredSlots);
+      setDeskPresets(restoredPresets);
+      setActiveTrinketId(restoredActiveTrinketId);
+      setArrangeMode(false);
+      setTrinketState(restoredTrinketState);
+      setOwnedLockerCollectibles(data.ownedLockerCollectibles ?? []);
+      setEquippedHelmetColor(data.equippedHelmetColor ?? null);
+      setOutdoorNoticeText(restoredOutdoorNotice);
+      setRedeemedCodes(data.redeemedCodes ?? []);
+      setBreakFoodVouchers(data.breakFoodVouchers ?? 0);
+      setDeliveryVouchers(data.deliveryVouchers ?? 0);
+      setRushHourActive(false);
+      setTutorialStepIndex(
+        options?.tutorialStepOverride !== undefined
+          ? options.tutorialStepOverride
+          : restoredTutDone
+            ? null
+            : 0,
+      );
+
+      soundEngine.setVolume(nextSettings.volume);
+      soundEngine.setRadioSettings(
+        nextSettings.radioOn,
+        nextSettings.radioVolume,
+        nextSettings.radioChannel ?? 'akustik',
+      );
+      setHapticsEnabled(nextSettings.hapticsEnabled ?? true);
+
+      sceneRef.current?.setGraphicsQuality(nextSettings.graphicsQuality ?? 'normal');
+      sceneRef.current?.setVisualMood(nextSettings.visualMood ?? 'cozy');
+      sceneRef.current?.setDeskLampColor(nextSettings.deskLampColor ?? 'warm');
+      sceneRef.current?.setDeskRadioPower(nextSettings.radioOn);
+      sceneRef.current?.setDecorations(data.ownedItems);
+      sceneRef.current?.setDeskSlots(restoredSlots, restoredTrinketState, restoredAlbum);
+      sceneRef.current?.setArrangeMode(false, null);
+      sceneRef.current?.setStationVariant(data.activeStationId);
+      sceneRef.current?.setWindowBlindClosed(restoredBlindClosed);
+      sceneRef.current?.setWallLightOn(restoredWallLight);
+      sceneRef.current?.updateStickyNote(restoredStickyNote);
+      sceneRef.current?.setOutdoorNoticeText(restoredOutdoorNotice);
+      sceneRef.current?.applyCustomization(restoredCustomization);
+      sceneRef.current?.setUnlockedMiniatures(restoredMiniatures);
+      sceneRef.current?.setActiveDeskSnack(restoredDeskSnack);
+      sceneRef.current?.setCoffeeCupFilled(true);
+    },
+    [],
+  );
+
+  const resetAllGameStates = useCallback(() => {
+    clearSaveData();
+    const fresh = createNewSave(settings, { hasCompletedTutorial: false });
+    applySaveDataToState(fresh, {
+      clearSavedRecord: true,
+      tutorialStepOverride: null,
+    });
+    setPendingPayslip(null);
+    setShowPayslipModal(false);
+    setConfirmingReset(false);
+  }, [applySaveDataToState, settings]);
+
+  const initialHydratedRef = useRef(false);
+  useEffect(() => {
+    if (initialHydratedRef.current) return;
+    initialHydratedRef.current = true;
+    if (initialLoaded) {
+      applySaveDataToState(initialLoaded);
+    }
+  }, [applySaveDataToState, initialLoaded]);
 
   // Track highest personal balance automatically across salary, tips, and bonuses
   useEffect(() => {
@@ -1311,8 +1511,10 @@ export default function App() {
       const nextVouchers = payingWithVoucher
         ? Math.max(0, breakFoodVouchers - 1)
         : breakFoodVouchers;
-      const boost = Math.round(item.energyBoost * 0.6 + item.moodBoost * 0.4);
-      const nextMood = clampMood(mood + boost);
+      const { hungerBoost, thirstBoost, moodBoost } = getFoodNeedBoosts(item);
+      const nextMood = clampMood(mood + moodBoost);
+      const nextHunger = clampNeed(hunger + hungerBoost);
+      const nextThirst = clampNeed(thirst + thirstBoost);
       const nextTxns = payingWithVoucher
         ? mbankingTxns
         : appendMBankingTxn(mbankingTxns, {
@@ -1325,13 +1527,18 @@ export default function App() {
       setPersonalBalance(nextPersonal);
       setBreakFoodVouchers(nextVouchers);
       setMood(nextMood);
+      setHunger(nextHunger);
+      setThirst(nextThirst);
       setMBankingTxns(nextTxns);
       setJournalStats((prev) => ({
         ...prev,
         snacksEnjoyed: (prev.snacksEnjoyed ?? 0) + 1,
       }));
       const isBaksoMie =
-        itemId === 'bakso_kuah' || itemId === 'mie_ayam' || itemId === 'mie_ayam_bakso';
+        itemId === 'bakso_kuah' ||
+        itemId === 'bakso_kuah_sapi' ||
+        itemId === 'mie_ayam' ||
+        itemId === 'mie_ayam_bakso';
       const nextRecords = isBaksoMie
         ? {
             ...personalRecords,
@@ -1345,6 +1552,8 @@ export default function App() {
         personalBalance: nextPersonal,
         breakFoodVouchers: nextVouchers,
         mood: nextMood,
+        hunger: nextHunger,
+        thirst: nextThirst,
         mbankingTxns: nextTxns,
         personalRecords: nextRecords,
       });
@@ -1357,22 +1566,29 @@ export default function App() {
       if (!item.isDrink) {
         sceneRef.current?.setOutdoorTableFood(item.id);
       }
+      const needParts: string[] = [];
+      if (hungerBoost > 0) needParts.push(`Kenyang +${hungerBoost}%`);
+      if (thirstBoost > 0) needParts.push(`Segar +${thirstBoost}%`);
+      needParts.push(`Mood +${moodBoost}%`);
+      const needSummary = needParts.join(' · ');
       showFeedback(
         item.isDrink ? `Segar! ${item.name}` : `Nikmat! ${item.name}`,
         payingWithVoucher
-          ? `Gratis pakai voucher (sisa ${nextVouchers}) · Energi +${item.energyBoost}% · Mood +${item.moodBoost}%`
-          : `Energi +${item.energyBoost}% · Mood +${item.moodBoost}% (${formatRupiah(item.price)})`,
+          ? `Gratis pakai voucher (sisa ${nextVouchers}) · ${needSummary}`
+          : `${needSummary} (${formatRupiah(item.price)})`,
       );
     },
     [
       breakFoodVouchers,
       calendar,
+      hunger,
       mbankingTxns,
       mood,
       persistCurrentSave,
       personalBalance,
       personalRecords,
       showFeedback,
+      thirst,
     ],
   );
 
@@ -1401,7 +1617,7 @@ export default function App() {
     if (preset === 'monitor') {
       const st = stateRef.current;
       if (
-        (st.settings.orderAssistMode ?? 'suggest') === 'auto' &&
+        (st.settings.orderAssistMode ?? 'auto') === 'auto' &&
         st.activeOrder &&
         !st.printedDraft &&
         autoFilledOrderIdRef.current !== st.activeOrder.id
@@ -1415,6 +1631,16 @@ export default function App() {
           }),
         );
         autoFilledOrderIdRef.current = currentOrder.id;
+      }
+    } else if (preset === 'cash_drawer') {
+      const st = stateRef.current;
+      if (
+        (st.settings.orderAssistMode ?? 'auto') === 'auto' &&
+        st.activeOrder &&
+        autoFilledCashOrderIdRef.current !== st.activeOrder.id
+      ) {
+        setChangeBills(buildAutoChangeBillsForOrder(st.activeOrder));
+        autoFilledCashOrderIdRef.current = st.activeOrder.id;
       }
     }
     setActivePreset(preset);
@@ -1474,15 +1700,19 @@ export default function App() {
     setIsPassengerLeaving(false);
     setPrintedDraft(null);
     setTicketStamped(false);
-    setChangeBills([]);
     setQrisStatus('idle');
     setIdCardOpen(false);
     setUvActive(false);
     autoFilledOrderIdRef.current = null;
-    if ((st.settings.orderAssistMode ?? 'suggest') === 'auto') {
+    autoFilledCashOrderIdRef.current = null;
+    const isAutoAssist = (st.settings.orderAssistMode ?? 'auto') === 'auto';
+    if (isAutoAssist) {
+      setChangeBills(buildAutoChangeBillsForOrder(order));
+      autoFilledCashOrderIdRef.current = order.id;
       setDraft(buildSuggestedDraft(order, st.calendar.shift, { pickSeats: true }));
       autoFilledOrderIdRef.current = order.id;
     } else {
+      setChangeBills([]);
       const fresh = createInitialDraft(st.calendar.shift);
       setDraft({
         ...fresh,
@@ -1810,6 +2040,8 @@ export default function App() {
       savingsGoalId,
       activeStationId,
       mood,
+      hunger,
+      thirst,
       regularRelations,
       lostFoundHistory,
       journalStats: updatedJournal,
@@ -1901,6 +2133,8 @@ export default function App() {
     monthlyBills,
     monthlyProgress,
     mood,
+    hunger,
+    thirst,
     ownedItems,
     paperRollReserve,
     personalBalance,
@@ -1952,6 +2186,19 @@ export default function App() {
     shiftStats.incidentsHandledThisShift,
     shiftStats.transactions,
     specialEvent,
+    hasCompletedTutorial,
+    staffName,
+    ownedTrinkets,
+    activeTrinketId,
+    trinketState,
+    ownedLockerCollectibles,
+    equippedHelmetColor,
+    outdoorNoticeText,
+    redeemedCodes,
+    breakFoodVouchers,
+    deliveryVouchers,
+    hasUsedFreeRename,
+    personalRecords,
   ]);
 
   const stampRef = useRef(handleStampTicket);
@@ -1974,6 +2221,43 @@ export default function App() {
   useEffect(() => {
     const mount = canvasMountRef.current;
     if (!mount) return;
+
+    const handleDeskSlotClick = (slotId: DeskSlotId) => {
+      if (stateRef.current.screen !== 'playing' || stateRef.current.anyModalOpen) return;
+      soundEngine.unlock();
+      if (stateRef.current.arrangeMode) {
+        soundEngine.playWoodTap(1.15);
+        setSelectedSlotId(slotId);
+        return;
+      }
+      const itemId = stateRef.current.deskSlots[slotId]?.itemId;
+      if (!itemId) return;
+      if (
+        itemId === 'trinket_maneki' ||
+        itemId === 'trinket_signal' ||
+        itemId === 'trinket_sunflower'
+      ) {
+        soundEngine.playTrinketFidget();
+      } else if (itemId === 'trinket_piggy') {
+        soundEngine.playCoinKrincing();
+      } else if (itemId === 'trinket_candy') {
+        soundEngine.playCandyCrinkle();
+      } else if (itemId === 'trinket_fan') {
+        soundEngine.playWindBreeze();
+      } else {
+        soundEngine.playClick();
+      }
+      sceneRef.current?.triggerSlotInteraction(slotId);
+      const def = DESK_TRINKETS.find((t) => t.id === itemId);
+      if (def && def.moodBonus) {
+        const nextMood = clampMood(stateRef.current.mood + def.moodBonus);
+        setMood(nextMood);
+        persistCurrentSave({ mood: nextMood });
+        showFeedback(def.name, `${def.description} (+${def.moodBonus} mood)`);
+      } else if (def) {
+        showFeedback(def.name, def.description);
+      }
+    };
 
     const controller = createStationScene(mount, calendar, {
       onObjectHover: (target: InteractiveTarget | null) => {
@@ -2081,35 +2365,11 @@ export default function App() {
           return;
         }
         if (target === 'desk_trinket') {
-          const slotItemId =
-            stateRef.current.deskSlots['right-1']?.itemId ?? activeTrinketId;
-          if (!slotItemId) return;
-          soundEngine.unlock();
-          if (
-            slotItemId === 'trinket_maneki' ||
-            slotItemId === 'trinket_signal' ||
-            slotItemId === 'trinket_sunflower'
-          ) {
-            soundEngine.playTrinketFidget();
-          } else if (slotItemId === 'trinket_piggy') {
-            soundEngine.playCoinKrincing();
-          } else if (slotItemId === 'trinket_candy') {
-            soundEngine.playCandyCrinkle();
-          } else if (slotItemId === 'trinket_fan') {
-            soundEngine.playWindBreeze();
-          } else {
-            soundEngine.playClick();
-          }
-          sceneRef.current?.triggerSlotInteraction('right-1');
-          const def = DESK_TRINKETS.find((t) => t.id === slotItemId);
-          if (def && def.moodBonus) {
-            const nextMood = clampMood(stateRef.current.mood + def.moodBonus);
-            setMood(nextMood);
-            persistCurrentSave({ mood: nextMood });
-            showFeedback(def.name, `${def.description} (+${def.moodBonus} mood)`);
-          } else {
-            showFeedback('Pajangan Meja', def ? def.description : 'Interaksi pajangan meja.');
-          }
+          const placedSlotId = DESK_SLOT_IDS.find((id) =>
+            Boolean(stateRef.current.deskSlots[id]?.itemId),
+          );
+          if (!placedSlotId) return;
+          handleDeskSlotClick(placedSlotId);
           return;
         }
         if (target === 'return_door') {
@@ -2355,7 +2615,6 @@ export default function App() {
         if (target === 'ht_radio') {
           soundEngine.unlock();
           soundEngine.playHtChirp();
-          setHtAlertActive(false);
           sceneRef.current?.setHtAlertActive(false);
           setHtOpen(true);
           return;
@@ -2447,12 +2706,18 @@ export default function App() {
           soundEngine.playCoffeeSip();
           setTrayGiftLabel(null);
           sceneRef.current?.setGiftSnackOnTray(false);
-          setMood((m) => clampMood(m + 14));
+          const nextMood = clampMood(stateRef.current.mood + 14);
+          const nextHunger = clampNeed(stateRef.current.hunger + 18);
+          const nextThirst = clampNeed(stateRef.current.thirst + 8);
+          setMood(nextMood);
+          setHunger(nextHunger);
+          setThirst(nextThirst);
           if (Math.random() < 0.45) setDeskCrumbsVisible(true);
           setJournalStats((j) => ({ ...j, giftsReceived: j.giftsReceived + 1 }));
+          persistCurrentSave({ mood: nextMood, hunger: nextHunger, thirst: nextThirst });
           showFeedback(
             `Oleh-oleh: ${gift}`,
-            'Catatan pelanggan: "Makasih banyak ya Mas, semangat terus!" (+14 mood).',
+            'Catatan pelanggan: "Makasih banyak ya, semangat terus!" (+18% Kenyang, +8% Segar, +14% Mood).',
           );
           return;
         }
@@ -2462,19 +2727,40 @@ export default function App() {
         }
         if (target === 'coffee') {
           soundEngine.unlock();
-          soundEngine.playCoffeeSip();
-          setCoffeeWarmth(1.0);
-          sceneRef.current?.triggerCameraDip(0.55);
-          if (Math.random() < 0.45) setDeskCrumbsVisible(true);
-          setMood((m) => clampMood(m + 8));
-          showFeedback('Seruput Kopi Hangat', 'Aroma kopi hangat menambah semangat shift (+8 mood).');
+          if (stateRef.current.deskCoffeeFull) {
+            soundEngine.playCoffeeSip();
+            setDeskCoffeeFull(false);
+            setCoffeeWarmth(0);
+            sceneRef.current?.triggerCameraDip(0.55);
+            if (Math.random() < 0.45) setDeskCrumbsVisible(true);
+            const nextMood = clampMood(stateRef.current.mood + 12);
+            const nextThirst = clampNeed(stateRef.current.thirst + 30);
+            setMood(nextMood);
+            setThirst(nextThirst);
+            persistCurrentSave({ mood: nextMood, thirst: nextThirst });
+            showFeedback(
+              'Seruput Kopi/Teh Meja (Gratis)',
+              'Segar +30% & Mood +12%! Klik termos di samping gelas untuk seduh ulang gratis.',
+            );
+          } else {
+            soundEngine.playWoodTap(1.1);
+            showFeedback(
+              'Gelas Kopi/Teh Kosong',
+              'Klik Termos Air Panas di meja untuk menyeduh ulang secara gratis.',
+              'gentle',
+            );
+          }
           return;
         }
         if (target === 'water_bottle') {
           soundEngine.unlock();
           soundEngine.playCoffeeSip();
-          setMood((m) => clampMood(m + 6));
-          showFeedback('Minum Air Putih', 'Tenggorokan segar kembali (+6 energi).');
+          const nextMood = clampMood(stateRef.current.mood + 5);
+          const nextThirst = clampNeed(stateRef.current.thirst + 18);
+          setMood(nextMood);
+          setThirst(nextThirst);
+          persistCurrentSave({ mood: nextMood, thirst: nextThirst });
+          showFeedback('Minum Air Putih (Gratis)', 'Tenggorokan segar kembali (+18% Segar, +5% Mood).');
           return;
         }
         if (target === 'newspaper') {
@@ -2505,11 +2791,20 @@ export default function App() {
         if (target === 'thermos') {
           soundEngine.unlock();
           soundEngine.playPourAndStir();
+          const wasEmpty = !stateRef.current.deskCoffeeFull;
+          setDeskCoffeeFull(true);
           setCoffeeWarmth(1.0);
           sceneRef.current?.triggerThermosSteam();
           sceneRef.current?.triggerCameraDip(0.6);
-          setMood((m) => clampMood(m + 12));
-          showFeedback('Seduh Teh/Kopi Manual', 'Air panas dituang & diaduk perlahan (+12 mood).');
+          const nextMood = clampMood(stateRef.current.mood + (wasEmpty ? 6 : 4));
+          setMood(nextMood);
+          persistCurrentSave({ mood: nextMood });
+          showFeedback(
+            wasEmpty ? 'Seduh Kopi/Teh Gratis' : 'Hangatkan Kopi/Teh (Gratis)',
+            wasEmpty
+              ? 'Gelas di meja terisi penuh & hangat! Klik gelas kopi/teh untuk minum.'
+              : 'Air panas dituang dari termos (+4% Mood). Klik gelas untuk menikmati.',
+          );
           return;
         }
         if (target === 'cheat_sheet') {
@@ -2757,8 +3052,14 @@ export default function App() {
           } else {
             soundEngine.playSnackCrunch();
           }
+          const hungerGain = snack === 'roti_bakar' ? 38 : snack === 'gorengan' ? 28 : 0;
+          const thirstGain = snack === 'teh_manis' ? 28 : 0;
           const nextMood = clampMood(stateRef.current.mood + def.moodBoost);
+          const nextHunger = clampNeed(stateRef.current.hunger + hungerGain);
+          const nextThirst = clampNeed(stateRef.current.thirst + thirstGain);
           setMood(nextMood);
+          setHunger(nextHunger);
+          setThirst(nextThirst);
           if (Math.random() < 0.45) setDeskCrumbsVisible(true);
           setActiveDeskSnack(null);
           sceneRef.current?.setActiveDeskSnack(null);
@@ -2770,14 +3071,17 @@ export default function App() {
             persistCurrentSave({
               activeDeskSnack: null,
               mood: nextMood,
+              hunger: nextHunger,
+              thirst: nextThirst,
               journalStats: nextJournal,
             });
             return nextJournal;
           });
-          showFeedback(
-            `Menikmati ${def.name}`,
-            `Energi kerja pulih +${def.moodBoost}%! Suasana makin hangat.`,
-          );
+          const snackNeedNote =
+            thirstGain > 0
+              ? `Segar +${thirstGain}% · Mood +${def.moodBoost}%`
+              : `Kenyang +${hungerGain}% · Mood +${def.moodBoost}%`;
+          showFeedback(`Menikmati ${def.name}`, `${snackNeedNote}! Suasana kerja makin hangat.`);
           return;
         }
         if (target === 'mini_shelf') {
@@ -2788,41 +3092,10 @@ export default function App() {
         }
         presetRef.current(target);
       },
-      onDeskSlotClick: (slotId: DeskSlotId) => {
-        if (stateRef.current.screen !== 'playing' || stateRef.current.anyModalOpen) return;
-        soundEngine.unlock();
-        if (stateRef.current.arrangeMode) {
-          soundEngine.playWoodTap(1.15);
-          setSelectedSlotId(slotId);
-          return;
-        }
-        const itemId = stateRef.current.deskSlots[slotId]?.itemId;
-        if (!itemId) return;
-        if (
-          itemId === 'trinket_maneki' ||
-          itemId === 'trinket_signal' ||
-          itemId === 'trinket_sunflower'
-        ) {
-          soundEngine.playTrinketFidget();
-        } else if (itemId === 'trinket_piggy') {
-          soundEngine.playCoinKrincing();
-        } else if (itemId === 'trinket_candy') {
-          soundEngine.playCandyCrinkle();
-        } else if (itemId === 'trinket_fan') {
-          soundEngine.playWindBreeze();
-        } else {
-          soundEngine.playClick();
-        }
-        sceneRef.current?.triggerSlotInteraction(slotId);
-        const def = DESK_TRINKETS.find((t) => t.id === itemId);
-        if (def && def.moodBonus) {
-          const nextMood = clampMood(stateRef.current.mood + def.moodBonus);
-          setMood(nextMood);
-          persistCurrentSave({ mood: nextMood });
-          showFeedback(def.name, `${def.description} (+${def.moodBonus} mood)`);
-        } else if (def) {
-          showFeedback(def.name, def.description);
-        }
+      onDeskSlotClick: handleDeskSlotClick,
+      onTrinketStateChange: (nextState: DeskTrinketState) => {
+        setTrinketState(nextState);
+        persistCurrentSave({ trinketState: nextState });
       },
       onPassengerArrived: () => {
         if (stateRef.current.screen !== 'playing') return;
@@ -2930,6 +3203,10 @@ export default function App() {
   }, [settings.graphicsQuality]);
 
   useEffect(() => {
+    sceneRef.current?.setVisualMood(settings.visualMood ?? 'cozy');
+  }, [settings.visualMood]);
+
+  useEffect(() => {
     sceneRef.current?.setDeskSlots(deskSlots, trinketState, photoAlbum);
   }, [deskSlots, photoAlbum, trinketState]);
 
@@ -2978,6 +3255,10 @@ export default function App() {
   }, [coffeeWarmth]);
 
   useEffect(() => {
+    sceneRef.current?.setCoffeeCupFilled(deskCoffeeFull);
+  }, [deskCoffeeFull]);
+
+  useEffect(() => {
     const code = `A-${String(queueCounter).padStart(3, '0')}`;
     sceneRef.current?.updateQueueDisplay(code, waitingForQueueCall);
   }, [queueCounter, waitingForQueueCall]);
@@ -2992,12 +3273,12 @@ export default function App() {
   }, [activeOrder, activeStation.name, anyModalOpen, currentMinutes]);
 
   useEffect(() => {
-    if (screen !== 'playing' || isOnBreak) return;
+    if (screen !== 'playing' || isOnBreak || !deskCoffeeFull) return;
     const t = window.setInterval(() => {
       setCoffeeWarmth((w) => Math.max(0.02, w - 0.06));
     }, 12000);
     return () => window.clearInterval(t);
-  }, [isOnBreak, screen]);
+  }, [deskCoffeeFull, isOnBreak, screen]);
 
   useEffect(() => {
     if (screen !== 'playing' || anyModalOpen) {
@@ -3178,25 +3459,46 @@ export default function App() {
     sceneRef.current?.setWindowSmudge(windowSmudge);
   }, [windowSmudge]);
 
-  // Gradual window smudge build-up & room temperature mood comfort loop
+  // Gradual window smudge build-up, room temperature comfort & hunger/thirst decay loop
   useEffect(() => {
-    if (screen !== 'playing' || anyModalOpen) return;
+    if (screen !== 'playing' || anyModalOpen || rushHourActive) return;
     const timer = window.setInterval(() => {
-      const weather = stateRef.current.currentWeather;
+      const st = stateRef.current;
+      const weather = st.currentWeather;
       const inc = weather === 'hujan' ? 0.045 : weather === 'mendung' ? 0.025 : 0.02;
       setWindowSmudge((prev) => Math.min(0.88, prev + inc));
 
       const temp = calculateRoomTempC(
-        stateRef.current.currentMinutes,
+        st.currentMinutes,
         weather,
-        stateRef.current.fanSpeed,
+        st.fanSpeed,
       );
-      if (isRoomWarm(temp) && stateRef.current.fanSpeed === 0) {
+      if (isRoomWarm(temp) && st.fanSpeed === 0) {
         setMood((m) => clampMood(m - 1));
+      }
+
+      if (!st.isOnBreak && !st.isResting) {
+        const isSunnyMidday =
+          weather === 'cerah' && st.currentMinutes >= 10 * 60 && st.currentMinutes <= 15 * 60;
+        const warmRoom = isRoomWarm(temp);
+        hungerDecayAccRef.current += 0.5;
+        thirstDecayAccRef.current += isSunnyMidday || warmRoom ? 0.85 : 0.6;
+
+        const hungerDrop = Math.floor(hungerDecayAccRef.current);
+        if (hungerDrop > 0) {
+          hungerDecayAccRef.current -= hungerDrop;
+          setHunger((prev) => clampNeed(prev - hungerDrop));
+        }
+
+        const thirstDrop = Math.floor(thirstDecayAccRef.current);
+        if (thirstDrop > 0) {
+          thirstDecayAccRef.current -= thirstDrop;
+          setThirst((prev) => clampNeed(prev - thirstDrop));
+        }
       }
     }, 9000);
     return () => window.clearInterval(timer);
-  }, [anyModalOpen, screen]);
+  }, [anyModalOpen, rushHourActive, screen]);
 
   const finishPowerFlicker = useCallback(() => {
     if (powerFlickerTimerRef.current) {
@@ -3244,7 +3546,6 @@ export default function App() {
           ).padStart(2, '0')}`,
         };
         setHtMessages((prev) => [dispatchMsg, ...prev.slice(0, 7)]);
-        setHtAlertActive(true);
         sceneRef.current?.setHtAlertActive(true);
         soundEngine.playHtChirp();
         showFeedback(inc.title, inc.detail, 'gentle');
@@ -3295,7 +3596,6 @@ export default function App() {
       if (Math.random() < 0.35) {
         const msg = generateHtDispatch(st.currentMinutes);
         setHtMessages((prev) => [msg, ...prev.slice(0, 7)]);
-        setHtAlertActive(true);
         sceneRef.current?.setHtAlertActive(true);
         soundEngine.playHtChirp();
         showFeedback(`Radio HT · ${msg.sender}`, 'Klik HT di meja kanan untuk baca pesan.');
@@ -3720,12 +4020,14 @@ export default function App() {
       setHasPickedPaperRoll(false);
       setPrinterLidOpen(false);
       setDeskCrumbsVisible(false);
+      setDeskCoffeeFull(true);
       setCoffeeWarmth(1.0);
+      hungerDecayAccRef.current = 0;
+      thirstDecayAccRef.current = 0;
       setQueueCounter(1);
       setWaitingForQueueCall(false);
       printsSinceRefillRef.current = 0;
       setHtMessages([]);
-      setHtAlertActive(false);
       setTrayLostItem(null);
       setTrayGiftLabel(null);
       setFanSpeed(2);
@@ -3831,57 +4133,13 @@ export default function App() {
       hasCompletedTutorial: tutorialCompleted,
     });
     writeSaveData(fresh);
-    setSavedData(fresh);
-    setSettings(fresh.settings);
-    setStaffName(fresh.staffName ?? 'Petugas');
-    setHasUsedFreeRename(false);
-    setPersonalRecords(fresh.personalRecords ?? createInitialPersonalRecords(fresh.personalBalance));
-    setPersonalBalance(fresh.personalBalance);
-    setTotalShiftsCompleted(0);
-    setTotalAccuracySum(0);
-    setCareerRank('Magang');
-    setMonthlyProgress(fresh.monthlyProgress);
-    setOwnedItems([]);
-    setOwnedTrinkets([]);
-    setActiveTrinketId(null);
     const freshSlots = createEmptyDeskSlots();
-    setDeskSlots(freshSlots);
-    setDeskPresets([null, null]);
-    setArrangeMode(false);
-    setSavingsGoalId(fresh.savingsGoalId);
-    setActiveStationId('pinggiran');
-    setMood(88);
-    setRegularRelations(fresh.regularRelations);
-    setLostFoundHistory([]);
-    setJournalStats(fresh.journalStats);
-    setUnlockedAchievements([]);
-    setStaffRelations(fresh.staffRelations ?? createInitialStaffRelations());
-    setPaperRollReserve(fresh.paperRollReserve ?? 3);
-    setInspectionHistory([]);
-    setCatFeedCount(0);
-    setQuizScore(0);
-    setWeeklyReviews(fresh.weeklyReviews ?? createInitialWeeklyReviews());
-    setStaffLogNotes([]);
-    setCustomization(fresh.customization ?? createInitialCustomization());
-    setSnackStock(fresh.snackStock ?? createInitialSnackStock());
-    setActiveDeskSnack(null);
-    setUnlockedMiniatures(fresh.unlockedMiniatures ?? ['mini_c28']);
-    setPhotoAlbum([]);
-    setSavingsAccount(fresh.savingsAccount ?? createInitialSavingsAccount());
-    setYearlyAccumulator(createEmptyYearlyAccumulator());
-    setEndlessMode(false);
-    setRushHourActive(false);
-    setCollectedGreetingCards([]);
-    setWindowBlindClosed(false);
-    setPlatformSafetyReports(0);
-    setHasCompletedTutorial(tutorialCompleted);
+    const initialTrinketState = fresh.trinketState ?? createDefaultTrinketState();
+    applySaveDataToState(fresh, {
+      tutorialStepOverride: tutorialCompleted ? null : 0,
+    });
     setNewGameModalOpen(false);
-    sceneRef.current?.setGraphicsQuality(config.graphicsQuality);
-    sceneRef.current?.setDecorations([]);
-    sceneRef.current?.setDeskSlots(freshSlots, trinketState, []);
-    sceneRef.current?.setArrangeMode(false, null);
-    sceneRef.current?.setStationVariant('pinggiran');
-    sceneRef.current?.setWindowBlindClosed(false);
+    sceneRef.current?.setDeskSlots(freshSlots, initialTrinketState, []);
     triggerModeTransition('Memulai Karier Baru...', () => {
       startShift(
         fresh.year,
@@ -4312,95 +4570,41 @@ export default function App() {
   };
 
   const handleResetConfirm = () => {
-    clearSaveData();
-    const freshMod = generateYearlyEventModifiers(1);
-    setSavedData(null);
-    setStaffName('Petugas');
-    setHasUsedFreeRename(false);
-    setPersonalRecords(createInitialPersonalRecords(750000));
-    setYear(1);
-    setDayOfYear(1);
-    setBalance(250000);
-    setPersonalBalance(750000);
-    setTotalPassengersServed(0);
-    setTotalTicketsSold(0);
-    setTotalShiftsCompleted(0);
-    setTotalAccuracySum(0);
-    setCareerRank('Magang');
-    setMonthlyProgress(createEmptyMonthlyProgress(1, 1));
-    setYearlyModifiers({ 1: freshMod });
-    setOwnedItems([]);
-    setOwnedTrinkets([]);
-    setActiveTrinketId(null);
-    const resetSlots = createEmptyDeskSlots();
-    setDeskSlots(resetSlots);
-    setDeskPresets([null, null]);
-    setArrangeMode(false);
-    setSavingsGoalId(SAVINGS_GOALS[0].id);
-    setActiveStationId('pinggiran');
-    setMood(88);
-    setRegularRelations(createInitialRegularRelations());
-    setLostFoundHistory([]);
-    setJournalStats(createEmptyJournalStats());
-    setUnlockedAchievements([]);
-    setStaffRelations(createInitialStaffRelations());
-    setPaperRollReserve(3);
-    setInspectionHistory([]);
-    setCatFeedCount(0);
-    setQuizScore(0);
-    setWeeklyReviews(createInitialWeeklyReviews());
-    setStaffLogNotes([]);
-    setCustomization(createInitialCustomization());
-    setSnackStock(createInitialSnackStock());
-    setActiveDeskSnack(null);
-    setUnlockedMiniatures(['mini_c28']);
-    setPhotoAlbum([]);
-    setSavingsAccount(createInitialSavingsAccount());
-    setRushHourBest(createEmptyRushHourRecord());
-    setYearlyWrappedHistory([]);
-    setLegacyHistory([]);
-    setLegacyCount(0);
-    setEndlessMode(false);
-    setYearlyAccumulator(createEmptyYearlyAccumulator());
-    setRushHourActive(false);
-    setCollectedGreetingCards([]);
-    setWindowBlindClosed(false);
-    setPlatformSafetyReports(0);
-    setHasCompletedTutorial(false);
-    setTutorialStepIndex(null);
-    setPendingPayslip(null);
-    setShowPayslipModal(false);
-    setConfirmingReset(false);
-    sceneRef.current?.setDecorations([]);
-    sceneRef.current?.setDeskSlots(resetSlots, trinketState, []);
-    sceneRef.current?.setArrangeMode(false, null);
-    sceneRef.current?.setStationVariant('pinggiran');
-    sceneRef.current?.setWindowBlindClosed(false);
+    resetAllGameStates();
     soundEngine.playClick();
   };
 
   const handleUpdateSettings = (next: GameSettings) => {
+    const prevAssist = settings.orderAssistMode ?? 'auto';
+    const nextAssist = next.orderAssistMode ?? 'auto';
     setSettings(next);
     soundEngine.setVolume(next.volume);
     soundEngine.setRadioSettings(next.radioOn, next.radioVolume, next.radioChannel);
     setHapticsEnabled(next.hapticsEnabled ?? true);
     sceneRef.current?.setDeskRadioPower(next.radioOn);
     sceneRef.current?.setDeskLampColor(next.deskLampColor ?? 'warm');
-    if (
-      (next.orderAssistMode ?? 'suggest') === 'auto' &&
-      activeOrder &&
-      passengerAtWindow &&
-      !printedDraft &&
-      autoFilledOrderIdRef.current !== activeOrder.id
-    ) {
-      setDraft((prev) =>
-        buildSuggestedDraft(activeOrder, calendar.shift, {
-          pickSeats: true,
-          keepIdVerified: true,
-          currentDraft: prev,
-        }),
-      );
-      autoFilledOrderIdRef.current = activeOrder.id;
+    sceneRef.current?.setVisualMood(next.visualMood ?? 'cozy');
+    if (nextAssist !== 'auto') {
+      autoFilledOrderIdRef.current = null;
+      autoFilledCashOrderIdRef.current = null;
+    } else if (activeOrder) {
+      if (
+        !printedDraft &&
+        (prevAssist !== 'auto' || autoFilledOrderIdRef.current !== activeOrder.id)
+      ) {
+        setDraft((prev) =>
+          buildSuggestedDraft(activeOrder, calendar.shift, {
+            pickSeats: true,
+            keepIdVerified: true,
+            currentDraft: prev,
+          }),
+        );
+        autoFilledOrderIdRef.current = activeOrder.id;
+      }
+      if (prevAssist !== 'auto' || autoFilledCashOrderIdRef.current !== activeOrder.id) {
+        setChangeBills(buildAutoChangeBillsForOrder(activeOrder));
+        autoFilledCashOrderIdRef.current = activeOrder.id;
+      }
     }
     if (savedData) {
       persistCurrentSave({ settings: next });
@@ -4432,77 +4636,14 @@ export default function App() {
 
   const handleExportSave = () => {
     soundEngine.playClick();
-    if (savedData) {
-      exportSaveDataToFile(savedData);
-    } else {
-      persistCurrentSave();
-    }
+    const dataToExport = savedData ?? persistCurrentSave();
+    exportSaveDataToFile(dataToExport);
   };
 
   const handleImportSave = (imported: SaveData) => {
     writeSaveData(imported);
     const restored = loadSaveData() ?? imported;
-    setSavedData(restored);
-    setYear(restored.year);
-    setDayOfYear(restored.dayOfYear);
-    setBalance(restored.balance);
-    setPersonalBalance(restored.personalBalance);
-    setTotalPassengersServed(restored.totalPassengersServed);
-    setTotalTicketsSold(restored.totalTicketsSold);
-    setTotalShiftsCompleted(restored.totalShiftsCompleted);
-    setTotalAccuracySum(restored.totalAccuracySum);
-    setCareerRank(restored.careerRank);
-    setMonthlyProgress(restored.monthlyProgress);
-    setYearlyModifiers(restored.yearlyModifiers);
-    setOwnedItems(restored.ownedItems);
-    const restoredOwnedTrinkets = restored.ownedTrinkets ?? [];
-    setOwnedTrinkets(restoredOwnedTrinkets);
-    const restoredSlots = normalizeDeskSlots(
-      restored.deskSlots,
-      restored.activeTrinketId ?? null,
-      restoredOwnedTrinkets,
-    );
-    setDeskSlots(restoredSlots);
-    setDeskPresets(normalizeDeskPresets(restored.deskPresets, restoredOwnedTrinkets));
-    setActiveTrinketId(getFirstPlacedItemId(restoredSlots));
-    setArrangeMode(false);
-    setSavingsGoalId(restored.savingsGoalId);
-    setActiveStationId(restored.activeStationId);
-    setMood(restored.mood);
-    setRegularRelations(restored.regularRelations);
-    setLostFoundHistory(restored.lostFoundHistory);
-    setJournalStats(restored.journalStats);
-    setUnlockedAchievements(restored.unlockedAchievements);
-    setSettings(restored.settings);
-    setCustomization(restored.customization ?? createInitialCustomization());
-    setSnackStock(restored.snackStock ?? createInitialSnackStock());
-    setUnlockedMiniatures(restored.unlockedMiniatures ?? ['mini_c28']);
-    setPhotoAlbum(restored.photoAlbum ?? []);
-    setSavingsAccount(restored.savingsAccount ?? createInitialSavingsAccount());
-    setRushHourBest(restored.rushHourBest ?? createEmptyRushHourRecord());
-    setYearlyWrappedHistory(restored.yearlyWrappedHistory ?? []);
-    setLegacyHistory(restored.legacyHistory ?? []);
-    setLegacyCount(restored.legacyCount ?? 0);
-    setEndlessMode(Boolean(restored.endlessMode));
-    setYearlyAccumulator(restored.yearlyAccumulator ?? createEmptyYearlyAccumulator());
-    setCollectedGreetingCards(restored.collectedGreetingCards ?? []);
-    setWindowBlindClosed(Boolean(restored.windowBlindClosed));
-    setPlatformSafetyReports(restored.platformSafetyReports ?? 0);
-    const importedTutDone = restored.hasCompletedTutorial ?? true;
-    setHasCompletedTutorial(importedTutDone);
-    setStaffName(restored.staffName ?? 'Petugas');
-    setHasUsedFreeRename(Boolean(restored.hasUsedFreeRename));
-    setPersonalRecords(
-      restored.personalRecords ??
-        createInitialPersonalRecords(restored.personalBalance),
-    );
-    setTutorialStepIndex(importedTutDone ? null : 0);
-    sceneRef.current?.setDeskSlots(
-      restoredSlots,
-      restored.trinketState ?? createDefaultTrinketState(),
-      restored.photoAlbum ?? [],
-    );
-    sceneRef.current?.setArrangeMode(false, null);
+    applySaveDataToState(restored);
     soundEngine.playComplete();
     showFeedback('Save Dipulihkan', `Tahun ${restored.year}, Hari ${restored.dayOfYear} aktif.`);
   };
@@ -4588,23 +4729,9 @@ export default function App() {
       yearlyAccumulator: createEmptyYearlyAccumulator(),
     };
     writeSaveData(merged);
-    setSavedData(merged);
-    setYear(1);
-    setDayOfYear(1);
-    setBalance(fresh.balance);
-    setPersonalBalance(fresh.personalBalance);
-    setTotalPassengersServed(0);
-    setTotalTicketsSold(0);
-    setTotalShiftsCompleted(0);
-    setTotalAccuracySum(0);
-    setCareerRank('Magang');
-    setMonthlyProgress(fresh.monthlyProgress);
-    setOwnedItems([]);
-    setSavingsAccount(createInitialSavingsAccount());
-    setLegacyHistory(nextHistory);
-    setLegacyCount(nextGen);
-    setEndlessMode(false);
-    setYearlyAccumulator(createEmptyYearlyAccumulator());
+    applySaveDataToState(merged, { tutorialStepOverride: null });
+    setPendingPayslip(null);
+    setShowPayslipModal(false);
     setLegacyOpen(false);
     setScreen('menu');
     showFeedback('Legacy Tercatat!', `${entry.staffName} masuk papan kenangan.`);
@@ -5025,7 +5152,7 @@ export default function App() {
 
   const handleConfirmClosingBalance = (countedCash: number) => {
     soundEngine.unlock();
-    const expected = shiftStats.revenue;
+    const expected = Math.max(0, shiftStats.cashRevenue);
     const accurate = countedCash === expected;
     const nextHistory: ClosingBalanceRecord[] = [
       ...closingBalanceHistory,
@@ -5156,6 +5283,13 @@ export default function App() {
   const handleClearBills = () => {
     soundEngine.playClick();
     setChangeBills([]);
+  };
+
+  const handleAutoFillChangeBills = () => {
+    if (!activeOrder) return;
+    soundEngine.playClick();
+    setChangeBills(buildAutoChangeBillsForOrder(activeOrder));
+    autoFilledCashOrderIdRef.current = activeOrder.id;
   };
 
   const handleRequestReplaceTornBill = (tone: ResponseToneId = 'ramah') => {
@@ -5384,7 +5518,30 @@ export default function App() {
         sceneRef.current?.setLostItemOnTray(activeOrder.willLeaveLostItem);
       }
 
+      const isRefundTx = activeOrder.serviceType === 'refund';
+      const cashRevDelta = isRefundTx
+        ? -activeOrder.refundAmount
+        : activeOrder.paymentMethod === 'tunai'
+          ? activeOrder.totalPrice
+          : 0;
+      const qrisRevDelta =
+        !isRefundTx && activeOrder.paymentMethod === 'qris'
+          ? activeOrder.totalPrice
+          : 0;
+
       setMood((m) => clampMood(m - 2));
+      hungerDecayAccRef.current += 0.45;
+      thirstDecayAccRef.current += 0.95;
+      const serveHungerDrop = Math.floor(hungerDecayAccRef.current);
+      if (serveHungerDrop > 0) {
+        hungerDecayAccRef.current -= serveHungerDrop;
+        setHunger((prev) => clampNeed(prev - serveHungerDrop));
+      }
+      const serveThirstDrop = Math.floor(thirstDecayAccRef.current);
+      if (serveThirstDrop > 0) {
+        thirstDecayAccRef.current -= serveThirstDrop;
+        setThirst((prev) => clampNeed(prev - serveThirstDrop));
+      }
       setBalance((prev) => Math.max(0, prev + cashDelta));
       setTotalPassengersServed((prev) => prev + 1);
       setTotalTicketsSold((prev) => prev + ticketCountDelta);
@@ -5393,6 +5550,11 @@ export default function App() {
         passengersServed: prev.passengersServed + 1,
         ticketsSold: prev.ticketsSold + ticketCountDelta,
         revenue: prev.revenue + Math.max(0, cashDelta),
+        cashRevenue: prev.cashRevenue + cashRevDelta,
+        qrisRevenue: prev.qrisRevenue + qrisRevDelta,
+        refundTotalThisShift:
+          (prev.refundTotalThisShift ?? 0) +
+          (isRefundTx ? activeOrder.refundAmount : 0),
         accuracySum: prev.accuracySum + record.accuracyPercent,
         perfectCount: prev.perfectCount + (record.accuracyPercent === 100 ? 1 : 0),
         lostItemsReturnedThisShift: prev.lostItemsReturnedThisShift + lostReturnedDelta,
@@ -5623,6 +5785,64 @@ export default function App() {
     ],
   );
 
+  const hasActiveOrderBanner =
+    !arrangeMode && !isOnBreak && Boolean(activeOrder && passengerAtWindow);
+  const hudSafeTopPx = hasActiveOrderBanner
+    ? 48 + Math.max(52, orderBannerHeight) + 6
+    : 56;
+
+  const queueCount = getSimulatedQueueCount({
+    hasWaitingPassenger: Boolean(activeOrder && passengerAtWindow),
+    gameMinutes: currentMinutes,
+    trafficMultiplier: calendar.activeEvent?.trafficMultiplier ?? 1,
+    specialEvent: specialEvent?.type ?? 'none',
+    weather: currentWeather,
+  });
+
+  const leftActionChips = (
+    <>
+      <div className="rounded-lg border border-[#c58a2c]/40 bg-[#15241e]/88 px-2.5 py-1 text-[10px] font-semibold text-[#efe6d4]">
+        Antrean:{' '}
+        <span className="font-mono font-bold text-[#e8c468]">{queueCount}</span>
+      </div>
+      {!breakUsedThisShift && isWithinBreakWindow(calendar.shift, currentMinutes) && (
+        <button
+          type="button"
+          onClick={() => handleStartBreak()}
+          className="pointer-events-auto min-h-[44px] rounded-xl border border-[#e8c468]/80 bg-[#254437]/95 px-3 py-1.5 text-[11px] font-bold text-[#f4efe4] shadow active:scale-95"
+        >
+          Waktunya Istirahat · {getBreakSchedule(calendar.shift).label}
+        </button>
+      )}
+      {trainWaveAvailable && (
+        <button
+          type="button"
+          onClick={handleWaveBack}
+          className="pointer-events-auto min-h-[44px] rounded-xl border border-[#e8c468]/70 bg-[#1e332b] px-3 text-[11px] font-bold text-[#f4e4bd] shadow-md active:scale-95"
+        >
+          Balas Lambai Masinis
+        </button>
+      )}
+      {shouldSuggestWetFloorSign(currentWeather, wetFloorSignOn) && (
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.unlock();
+            soundEngine.playClick();
+            setWetFloorSignOn((prev) => !prev);
+          }}
+          className={`pointer-events-auto min-h-[44px] rounded-xl border px-3 text-[11px] font-bold shadow-md active:scale-95 ${
+            wetFloorSignOn
+              ? 'border-[#15241e] bg-[#f2bf24] text-[#15241e]'
+              : 'border-[#f2bf24]/60 bg-[#1e332b] text-[#f2d06b]'
+          }`}
+        >
+          {wetFloorSignOn ? 'Tanda Basah: ON' : 'Pasang Lantai Basah'}
+        </button>
+      )}
+    </>
+  );
+
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#182620]">
       {/* Isolated Full-Viewport WebGL Container */}
@@ -5639,6 +5859,7 @@ export default function App() {
               calendar={calendar}
               currentMinutes={currentMinutes}
               balance={balance}
+              shiftTotalRevenue={shiftStats.cashRevenue + shiftStats.qrisRevenue}
               ticketsSold={shiftStats.ticketsSold}
               weather={currentWeather}
               mood={mood}
@@ -5667,12 +5888,13 @@ export default function App() {
             />
           )}
 
-          {!arrangeMode && !isOnBreak && activeOrder && passengerAtWindow && (
+          {hasActiveOrderBanner && activeOrder && (
             <ActiveOrderBanner
               order={activeOrder}
               idVerified={draft.idVerified}
               qrisStatus={qrisStatus}
               textSize={settings.textSize ?? 'normal'}
+              onHeightChange={setOrderBannerHeight}
               onInspectIdCard={() => {
                 soundEngine.playClick();
                 setIdCardOpen(true);
@@ -5680,22 +5902,39 @@ export default function App() {
             />
           )}
 
-          {!arrangeMode && !isOnBreak && activeOrder && passengerAtWindow && (
-            <PassengerDialogCard
-              order={activeOrder}
-              activePreset={activePreset}
-              ticketPrinted={Boolean(printedDraft)}
-              ticketStamped={ticketStamped}
-              idVerified={draft.idVerified}
-              qrisStatus={qrisStatus}
-              cashChangeGiven={cashChangeGiven}
-              onInspectIdCard={() => {
-                soundEngine.playClick();
-                setIdCardOpen(true);
-              }}
-              onRedirectWrongCounter={handleRedirectWrongCounter}
-              onRespondTone={(tone) => recordToneChoice('hurry', tone)}
-            />
+          {hasActiveOrderBanner && activeOrder && activePreset === 'front' && (
+            <div
+              style={{ top: `${hudSafeTopPx}px` }}
+              className="pointer-events-none fixed inset-x-3 z-20 flex flex-col items-center gap-1.5 landscape:inset-x-[94px] lg:contents"
+            >
+              <PassengerDialogCard
+                order={activeOrder}
+                activePreset={activePreset}
+                ticketPrinted={Boolean(printedDraft)}
+                ticketStamped={ticketStamped}
+                idVerified={draft.idVerified}
+                qrisStatus={qrisStatus}
+                cashChangeGiven={cashChangeGiven}
+                topPx={hudSafeTopPx}
+                onInspectIdCard={() => {
+                  soundEngine.playClick();
+                  setIdCardOpen(true);
+                }}
+                onRedirectWrongCounter={handleRedirectWrongCounter}
+                onRespondTone={(tone) => recordToneChoice('hurry', tone)}
+              />
+
+              {!anyModalOpen && (
+                <div className="pointer-events-none flex w-full max-w-md items-start justify-start gap-2 landscape:max-w-sm lg:contents">
+                  <div
+                    style={{ top: `${hudSafeTopPx}px` }}
+                    className="pointer-events-none flex flex-wrap items-center gap-1.5 lg:fixed lg:left-3 lg:z-20 lg:flex-col lg:items-start"
+                  >
+                    {leftActionChips}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           {!isOnBreak && activePreset === 'monitor' && (
@@ -5707,7 +5946,7 @@ export default function App() {
               ticketPrinted={Boolean(printedDraft)}
               ticketStamped={ticketStamped}
               hasPassenger={Boolean(activeOrder && passengerAtWindow)}
-              orderAssistMode={settings.orderAssistMode ?? 'suggest'}
+              orderAssistMode={settings.orderAssistMode ?? 'auto'}
               textSize={settings.textSize ?? 'normal'}
               monitorRebooting={monitorRebooting}
               rebootProgress={rebootProgress}
@@ -5731,6 +5970,9 @@ export default function App() {
             <CashDrawerOverlay
               order={passengerAtWindow ? activeOrder : null}
               changeBills={changeBills}
+              orderAssistMode={settings.orderAssistMode ?? 'auto'}
+              shiftCashRevenue={shiftStats.cashRevenue}
+              shiftQrisRevenue={shiftStats.qrisRevenue}
               hasCashCounter={ownedItems.includes('cash_counter')}
               uvActive={uvActive}
               drawerMessy={drawerMessy}
@@ -5742,6 +5984,7 @@ export default function App() {
               onAddBill={handleAddBill}
               onUndoBill={handleUndoBill}
               onClearBills={handleClearBills}
+              onAutoFillChange={handleAutoFillChangeBills}
               onRequestReplaceTornBill={handleRequestReplaceTornBill}
               onClose={() => handleSelectPreset('front')}
               tutorialDockedTop={Boolean(activeTutorialStep && activePreset === 'cash_drawer')}
@@ -5752,6 +5995,8 @@ export default function App() {
             <QrisOverlay
               order={passengerAtWindow ? activeOrder : null}
               status={qrisStatus}
+              shiftCashRevenue={shiftStats.cashRevenue}
+              shiftQrisRevenue={shiftStats.qrisRevenue}
               onClose={() => handleSelectPreset('front')}
               tutorialDockedTop={Boolean(activeTutorialStep && activePreset === 'qris')}
             />
@@ -5759,90 +6004,54 @@ export default function App() {
 
           {!arrangeMode && !anyModalOpen && <DeskTooltip label={deskTooltip} />}
 
-          {/* Subtle corner button to enter Desk Arrange Mode inside booth */}
-          {!arrangeMode && !isOnBreak && !anyModalOpen && activePreset !== 'monitor' && (
-            <button
-              type="button"
-              onClick={handleEnterArrangeMode}
-              title="Tata Meja"
-              aria-label="Tata Meja"
-              className="fixed right-3 top-[58px] z-20 flex h-9 items-center gap-1.5 rounded-xl border border-[#c58a2c]/55 bg-[#15241e]/90 px-2.5 text-[11px] font-bold text-[#f4efe4] shadow-md transition active:scale-95"
-            >
-              <LayoutGrid className="h-3.5 w-3.5 text-[#e8c468]" />
-              <span className="hidden sm:inline">Tata Meja</span>
-            </button>
-          )}
-
-          {/* Subtle non-blocking queue badge & quiet platform micro-moments */}
-          {!arrangeMode && !isOnBreak && !anyModalOpen && activePreset === 'front' && (
-            <div
-              className={`pointer-events-none fixed left-3 z-20 flex flex-col items-start gap-1.5 ${
-                activeOrder && passengerAtWindow ? 'top-[116px]' : 'top-[56px]'
-              }`}
-            >
-              <div className="rounded-lg border border-[#c58a2c]/40 bg-[#15241e]/88 px-2 py-0.5 text-[10px] font-semibold text-[#efe6d4]">
-                Antrean:{' '}
-                <span className="font-mono font-bold text-[#e8c468]">
-                  {getSimulatedQueueCount({
-                    hasWaitingPassenger: Boolean(activeOrder && passengerAtWindow),
-                    gameMinutes: currentMinutes,
-                    trafficMultiplier: calendar.activeEvent?.trafficMultiplier ?? 1,
-                    specialEvent: specialEvent?.type ?? 'none',
-                    weather: currentWeather,
-                  })}
-                </span>
+          {/* Queue badge & quiet platform micro-moments when no PassengerDialogCard is active */}
+          {!arrangeMode &&
+            !isOnBreak &&
+            !anyModalOpen &&
+            activePreset === 'front' &&
+            !hasActiveOrderBanner && (
+              <div
+                style={{ top: `${hudSafeTopPx}px` }}
+                className="pointer-events-none fixed left-3 z-20 flex flex-col items-start gap-1.5 landscape:left-[92px] lg:landscape:left-3"
+              >
+                {leftActionChips}
               </div>
-              {!breakUsedThisShift && isWithinBreakWindow(calendar.shift, currentMinutes) && (
-                <button
-                  type="button"
-                  onClick={() => handleStartBreak()}
-                  className="pointer-events-auto rounded-lg border border-[#e8c468]/80 bg-[#254437]/95 px-2.5 py-1 text-[10px] font-bold text-[#f4efe4] shadow active:scale-95"
-                >
-                  Waktunya Istirahat · {getBreakSchedule(calendar.shift).label}
-                </button>
-              )}
-              {trainWaveAvailable && (
-                <button
-                  type="button"
-                  onClick={handleWaveBack}
-                  className="pointer-events-auto min-h-[36px] rounded-xl border border-[#e8c468]/70 bg-[#1e332b] px-2.5 text-[11px] font-bold text-[#f4e4bd] shadow-md active:scale-95"
-                >
-                  Balas Lambai Masinis
-                </button>
-              )}
-              {shouldSuggestWetFloorSign(currentWeather, wetFloorSignOn) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.unlock();
-                    soundEngine.playClick();
-                    setWetFloorSignOn((prev) => !prev);
-                  }}
-                  className={`pointer-events-auto min-h-[34px] rounded-xl border px-2.5 text-[10px] font-bold shadow-md active:scale-95 ${
-                    wetFloorSignOn
-                      ? 'border-[#15241e] bg-[#f2bf24] text-[#15241e]'
-                      : 'border-[#f2bf24]/60 bg-[#1e332b] text-[#f2d06b]'
-                  }`}
-                >
-                  {wetFloorSignOn ? 'Tanda Basah: ON' : 'Pasang Lantai Basah'}
-                </button>
-              )}
-            </div>
+            )}
+
+          {!arrangeMode && !anyModalOpen && (
+            <PlayerNeedsHud
+              mood={mood}
+              hunger={hunger}
+              thirst={thirst}
+              isOnBreak={isOnBreak}
+              coffeeEmpty={!deskCoffeeFull}
+            />
           )}
 
           <Toast
             feedback={feedback}
-            hasOrderBanner={!isOnBreak && Boolean(activeOrder && passengerAtWindow)}
+            hasOrderBanner={hasActiveOrderBanner}
+            bannerBottomPx={hudSafeTopPx}
           />
 
           {/* Compact +/- Zoom Controls (only shown in Front 360° or Outdoor Break Mode) */}
           {!anyModalOpen && (activePreset === 'front' || isOnBreak) && (
-            <div className="fixed right-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-1.5">
+            <div
+              className={`fixed right-3 z-20 flex gap-1.5 ${
+                isOnBreak
+                  ? 'top-1/2 -translate-y-1/2 flex-col'
+                  : `${
+                      hasActiveOrderBanner && activePreset === 'front'
+                        ? 'top-[62%] -translate-y-1/2'
+                        : 'top-1/2 -translate-y-1/2'
+                    } flex-col landscape:bottom-2 landscape:right-2 landscape:top-auto landscape:translate-y-0 landscape:flex-row lg:landscape:bottom-auto lg:landscape:right-3 lg:landscape:top-1/2 lg:landscape:-translate-y-1/2 lg:landscape:flex-col`
+              }`}
+            >
               <button
                 type="button"
                 aria-label="Perbesar kamera"
                 onClick={() => sceneRef.current?.adjustZoom(-6)}
-                className={`flex h-10 w-10 items-center justify-center rounded-xl border border-[#c58a2c]/55 bg-[#15241e]/90 text-base font-bold text-[#f4efe4] shadow-md active:scale-95 ${
+                className={`flex h-11 w-11 items-center justify-center rounded-xl border border-[#c58a2c]/55 bg-[#15241e]/90 text-base font-bold text-[#f4efe4] shadow-md active:scale-95 ${
                   tutorialHighlights.pulseZoom ? 'tutorial-pulse-ring' : ''
                 }`}
               >
@@ -5852,7 +6061,7 @@ export default function App() {
                 type="button"
                 aria-label="Perkecil kamera"
                 onClick={() => sceneRef.current?.adjustZoom(6)}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#c58a2c]/55 bg-[#15241e]/90 text-base font-bold text-[#f4efe4] shadow-md active:scale-95"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#c58a2c]/55 bg-[#15241e]/90 text-base font-bold text-[#f4efe4] shadow-md active:scale-95"
               >
                 −
               </button>
@@ -5908,7 +6117,7 @@ export default function App() {
           )}
 
           {!arrangeMode && !isOnBreak && !anyModalOpen && activeQuickInquiry && (
-            <div className="fixed bottom-24 left-1/2 z-30 w-[calc(100vw-24px)] max-w-sm -translate-x-1/2 rounded-2xl border border-[#c58a2c]/70 bg-[#15241e]/95 p-3 text-[#f4efe4] shadow-2xl landscape:bottom-4">
+            <div className="fixed bottom-[104px] left-1/2 z-30 w-[calc(100vw-24px)] max-w-sm -translate-x-1/2 rounded-2xl border border-[#c58a2c]/70 bg-[#15241e]/95 p-3 text-[#f4efe4] shadow-2xl landscape:bottom-14">
               <div className="mb-1 flex items-center justify-between gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#e8c468]">
                   Numpang Tanya · {activeQuickInquiry.askerName}
@@ -5916,7 +6125,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveQuickInquiry(null)}
-                  className="rounded-lg bg-[#1e332b] px-2 py-0.5 text-[10px] font-semibold text-[#c6d4cc]"
+                  className="min-h-[44px] rounded-lg bg-[#1e332b] px-3 text-[11px] font-semibold text-[#c6d4cc] active:scale-95"
                 >
                   Lewati
                 </button>
@@ -5930,7 +6139,7 @@ export default function App() {
                     key={opt}
                     type="button"
                     onClick={() => handleAnswerQuickInquiry(idx)}
-                    className="min-h-[40px] rounded-xl border border-[#3a5a4c] bg-[#1e332b] px-3 py-2 text-[11px] font-bold text-[#f4efe4] active:scale-[0.98]"
+                    className="min-h-[44px] rounded-xl border border-[#3a5a4c] bg-[#1e332b] px-3 py-2 text-[11px] font-bold text-[#f4efe4] active:scale-[0.98]"
                   >
                     {opt}
                   </button>
@@ -6406,7 +6615,11 @@ export default function App() {
       {/* Setoran Kas Akhir Shift Modal */}
       <ClosingBalanceModal
         open={closingBalanceOpen}
-        expectedCash={shiftStats.revenue}
+        expectedCash={Math.max(0, shiftStats.cashRevenue)}
+        cashRevenue={shiftStats.cashRevenue}
+        qrisRevenue={shiftStats.qrisRevenue}
+        grossRevenue={shiftStats.revenue}
+        refundTotal={shiftStats.refundTotalThisShift ?? 0}
         shiftLabel={`${formatShortDate(calendar)} · Shift ${calendar.shift === 'pagi' ? 'Pagi' : 'Sore'}`}
         passengersServed={shiftStats.passengersServed}
         onConfirm={handleConfirmClosingBalance}

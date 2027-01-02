@@ -146,7 +146,7 @@ export const FOOD_COURT_MENU: FoodMenuItem[] = [
     description: 'Mie kuning kenyal dengan potongan ayam semur kecap gurih, sawi hijau & pangsit renyah.',
   },
   {
-    id: 'bakso_kuah',
+    id: 'bakso_kuah_sapi',
     stall: 'bakso',
     name: 'Bakso Kuah Sapi Asli',
     price: 16000,
@@ -259,6 +259,30 @@ export function getStallTitle(
   return {
     title: 'Warung Makan Selasar',
     subtitle: 'Menu hangat pengisi energi shift',
+  };
+}
+
+export function getFoodNeedBoosts(item: FoodMenuItem): {
+  hungerBoost: number;
+  thirstBoost: number;
+  moodBoost: number;
+} {
+  if (item.isDrink) {
+    return {
+      hungerBoost: item.id === 'es_cincau' || item.id === 'es_kelapa_muda' ? 8 : 0,
+      thirstBoost: Math.min(48, Math.max(26, item.energyBoost + 18)),
+      moodBoost: item.moodBoost,
+    };
+  }
+  const isSoupyFood =
+    item.id === 'bakso_kuah' ||
+    item.id === 'bakso_kuah_sapi' ||
+    item.id === 'mie_ayam' ||
+    item.id === 'mie_ayam_bakso';
+  return {
+    hungerBoost: Math.min(72, Math.max(22, Math.round(item.energyBoost * 1.45))),
+    thirstBoost: isSoupyFood ? 12 : 0,
+    moodBoost: item.moodBoost,
   };
 }
 

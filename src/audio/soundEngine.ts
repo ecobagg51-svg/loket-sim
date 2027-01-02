@@ -32,9 +32,46 @@ class SoundEngine {
   private htMuted = false;
   private exteriorMuffled = true;
   private unmuffleTimer: number | null = null;
+  private lifecycleBound = false;
+  private radioRainBuffer: AudioBuffer | null = null;
+  private radioClackBuffer: AudioBuffer | null = null;
+  private radioCrackleBuffer: AudioBuffer | null = null;
+  private radioBuffersSampleRate = 0;
+
+  private bindLifecycleListeners(): void {
+    if (this.lifecycleBound || typeof document === 'undefined' || typeof window === 'undefined') {
+      return;
+    }
+    this.lifecycleBound = true;
+
+    const suspendContext = () => {
+      if (this.ctx && this.ctx.state === 'running') {
+        void this.ctx.suspend().catch(() => {});
+      }
+    };
+
+    const resumeIfVisible = () => {
+      if (document.visibilityState !== 'visible' || !this.ctx) return;
+      const state = this.ctx.state as string;
+      if (state === 'suspended' || state === 'interrupted') {
+        void this.ctx.resume().catch(() => {});
+      }
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        suspendContext();
+      } else {
+        resumeIfVisible();
+      }
+    });
+    window.addEventListener('pagehide', suspendContext);
+    window.addEventListener('pageshow', resumeIfVisible);
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
+    this.bindLifecycleListeners();
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
@@ -59,8 +96,9 @@ class SoundEngine {
       this.radioGain.gain.value = this.radioOn ? this.radioVolume * 0.22 : 0;
       this.radioGain.connect(this.masterGain);
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+    const state = this.ctx.state as string;
+    if (state === 'suspended' || state === 'interrupted') {
+      void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
   }
@@ -397,25 +435,56 @@ class SoundEngine {
     fan.start();
   }
 
+  private ensureRadioBuffers(ctx: AudioContext): void {
+    if (
+      this.radioBuffersSampleRate === ctx.sampleRate &&
+      this.radioRainBuffer &&
+      this.radioClackBuffer &&
+      this.radioCrackleBuffer
+    ) {
+      return;
+    }
+    this.radioBuffersSampleRate = ctx.sampleRate;
+
+    const rainLen = Math.floor(ctx.sampleRate * 0.42);
+    const rainBuf = ctx.createBuffer(1, rainLen, ctx.sampleRate);
+    const rd = rainBuf.getChannelData(0);
+    for (let i = 0; i < rainLen; i += 1) {
+      const env = Math.sin((i / rainLen) * Math.PI);
+      rd[i] = (Math.random() * 2 - 1) * env * 0.36;
+    }
+    this.radioRainBuffer = rainBuf;
+
+    const clackLen = Math.floor(ctx.sampleRate * 0.055);
+    const clackBuf = ctx.createBuffer(1, clackLen, ctx.sampleRate);
+    const cd = clackBuf.getChannelData(0);
+    for (let i = 0; i < clackLen; i += 1) {
+      cd[i] = (Math.random() * 2 - 1) * Math.exp((-i / clackLen) * 5.2);
+    }
+    this.radioClackBuffer = clackBuf;
+
+    const crackleLen = Math.floor(ctx.sampleRate * 0.045);
+    const crackleBuf = ctx.createBuffer(1, crackleLen, ctx.sampleRate);
+    const vd = crackleBuf.getChannelData(0);
+    for (let i = 0; i < crackleLen; i += 1) {
+      vd[i] = (Math.random() * 2 - 1) * (1 - i / crackleLen) * 0.22;
+    }
+    this.radioCrackleBuffer = crackleBuf;
+  }
+
   /** Alunan musik prosedural 3 channel + 1 mode ambient kereta & hujan untuk radio meja mini */
   private startDeskRadioLoop(): void {
     if (this.radioTimer !== null) return;
     const preset = getRadioChannel(this.radioChannel);
     this.radioTimer = window.setInterval(() => {
       if (!this.radioOn || !this.ctx || !this.radioGain || this.ctx.state !== 'running') return;
+      this.ensureRadioBuffers(this.ctx);
       const now = this.ctx.currentTime;
 
       if (preset.isAmbientOnly) {
         // Gentle continuous soft rain bed burst (overlaps smoothly every 360ms)
-        const rainLen = Math.floor(this.ctx.sampleRate * 0.42);
-        const rainBuf = this.ctx.createBuffer(1, rainLen, this.ctx.sampleRate);
-        const rd = rainBuf.getChannelData(0);
-        for (let i = 0; i < rainLen; i += 1) {
-          const env = Math.sin((i / rainLen) * Math.PI);
-          rd[i] = (Math.random() * 2 - 1) * env * 0.36;
-        }
         const rainSrc = this.ctx.createBufferSource();
-        rainSrc.buffer = rainBuf;
+        rainSrc.buffer = this.radioRainBuffer;
         const rainBp = this.ctx.createBiquadFilter();
         rainBp.type = 'bandpass';
         rainBp.frequency.value = 1150;
@@ -430,14 +499,8 @@ class SoundEngine {
         // Rhythmic distant rail clack-clack (jegleg-jegleg) with no musical pitch melody
         const beat = this.radioStep % 4;
         if (beat === 0 || beat === 1) {
-          const clackLen = Math.floor(this.ctx.sampleRate * 0.055);
-          const clackBuf = this.ctx.createBuffer(1, clackLen, this.ctx.sampleRate);
-          const cd = clackBuf.getChannelData(0);
-          for (let i = 0; i < clackLen; i += 1) {
-            cd[i] = (Math.random() * 2 - 1) * Math.exp((-i / clackLen) * 5.2);
-          }
           const clackSrc = this.ctx.createBufferSource();
-          clackSrc.buffer = clackBuf;
+          clackSrc.buffer = this.radioClackBuffer;
           const clackLp = this.ctx.createBiquadFilter();
           clackLp.type = 'lowpass';
           clackLp.frequency.value = beat === 0 ? 340 : 275;
@@ -491,15 +554,9 @@ class SoundEngine {
       osc.stop(now + dur + 0.04);
 
       // Subtle vinyl/rain crackle layer on Lo-Fi Hujan
-      if (preset.withRainTexture && this.radioStep % 2 === 0) {
-        const len = Math.floor(this.ctx.sampleRate * 0.045);
-        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-        const d = buf.getChannelData(0);
-        for (let i = 0; i < len; i += 1) {
-          d[i] = (Math.random() * 2 - 1) * (1 - i / len) * 0.22;
-        }
+      if (preset.withRainTexture && this.radioStep % 2 === 0 && this.radioCrackleBuffer) {
         const n = this.ctx.createBufferSource();
-        n.buffer = buf;
+        n.buffer = this.radioCrackleBuffer;
         const hp = this.ctx.createBiquadFilter();
         hp.type = 'bandpass';
         hp.frequency.value = 1800;

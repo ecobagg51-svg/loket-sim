@@ -8,6 +8,7 @@ import {
   getDaysUntilPayday,
 } from '../systems/calendarSystem';
 import { getYearlyEventSchedule } from '../systems/eventSystem';
+import { useModalOpenGuard } from './useModalOpenGuard';
 
 interface CalendarModalProps {
   calendar: CalendarInfo;
@@ -20,16 +21,21 @@ export function CalendarModal({
   modifiers,
   onClose,
 }: CalendarModalProps) {
+  const { safeClose, backdropProps, dialogProps } = useModalOpenGuard(true, onClose);
   const daysToPayday = getDaysUntilPayday(calendar);
   const events = getYearlyEventSchedule(modifiers);
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f1914]/76 p-4">
+    <div
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0f1914]/76 p-3 sm:p-4"
+      {...backdropProps}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="calendar-title"
-        className="flex max-h-[88vh] w-full max-w-md flex-col animate-panel-in rounded-2xl border-2 border-[#c58a2c]/55 bg-[#f4efe4] text-[#182620] shadow-2xl"
+        className="flex max-h-[88dvh] w-full max-w-md flex-col animate-panel-in rounded-2xl border-2 border-[#c58a2c]/55 bg-[#f4efe4] text-[#182620] shadow-2xl"
+        {...dialogProps}
       >
         <div className="flex items-center justify-between border-b border-[#1e332b]/12 px-4 py-3.5">
           <div className="flex items-center gap-2">
@@ -49,9 +55,9 @@ export function CalendarModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={safeClose}
             aria-label="Tutup kalender"
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#e6dcc8] text-[#182620] hover:bg-[#d9ccb2]"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-[#e6dcc8] text-[#182620] hover:bg-[#d9ccb2]"
           >
             <X className="h-4 w-4" />
           </button>

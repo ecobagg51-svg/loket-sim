@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useModalOpenGuard } from './useModalOpenGuard';
 
 interface StickyNoteModalProps {
   open: boolean;
@@ -16,6 +17,7 @@ export function StickyNoteModal({
   onClose,
 }: StickyNoteModalProps) {
   const [draft, setDraft] = useState(noteText);
+  const { safeClose, backdropProps, dialogProps } = useModalOpenGuard(open, onClose);
 
   useEffect(() => {
     if (open) {
@@ -27,20 +29,24 @@ export function StickyNoteModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d1814]/85 p-4"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0d1814]/85 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Sticky Note Monitor"
+      {...backdropProps}
     >
-      <div className="w-full max-w-sm rounded-2xl border-2 border-[#c9ab48] bg-[#f7e79b] p-4 text-[#2e2610] shadow-2xl">
+      <div
+        className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border-2 border-[#c9ab48] bg-[#f7e79b] p-4 text-[#2e2610] shadow-2xl"
+        {...dialogProps}
+      >
         <div className="mb-2 flex items-center justify-between border-b border-[#d5bc63] pb-2">
           <h2 className="text-sm font-bold uppercase tracking-wide">
             Sticky Note Monitor
           </h2>
           <button
             type="button"
-            onClick={onClose}
-            className="min-h-[40px] min-w-[40px] rounded-lg bg-[#e3cb6a] text-base font-bold text-[#2e2610] active:scale-95"
+            onClick={safeClose}
+            className="min-h-[44px] min-w-[44px] rounded-lg bg-[#e3cb6a] text-base font-bold text-[#2e2610] active:scale-95"
             aria-label="Tutup"
           >
             ×

@@ -12,6 +12,7 @@ import type {
   StationId,
   TextSizeMode,
   ToneStats,
+  VisualMoodMode,
   YearlyEventModifiers,
 } from '../types/game';
 import { getCalendarInfo } from './calendarSystem';
@@ -42,9 +43,10 @@ export const DEFAULT_SETTINGS: GameSettings = {
   radioVolume: 0.45,
   radioChannel: 'akustik',
   deskLampColor: 'warm',
-  orderAssistMode: 'suggest',
+  orderAssistMode: 'auto',
   textSize: 'normal',
   graphicsQuality: 'normal',
+  visualMood: 'cozy',
   hapticsEnabled: true,
 };
 
@@ -96,6 +98,8 @@ export function createNewSave(
     savingsGoalId: SAVINGS_GOALS[0].id,
     activeStationId: 'pinggiran',
     mood: 88,
+    hunger: 80,
+    thirst: 80,
     regularRelations: createInitialRegularRelations(),
     lostFoundHistory: [],
     journalStats: createEmptyJournalStats(),
@@ -204,11 +208,13 @@ export function loadSaveData(): SaveData | null {
     const orderAssistMode: OrderAssistMode =
       rawAssist === 'suggest' || rawAssist === 'auto' || rawAssist === 'manual'
         ? rawAssist
-        : 'suggest';
+        : 'auto';
     const rawTextSize = parsed.settings?.textSize;
     const textSize: TextSizeMode = rawTextSize === 'large' ? 'large' : 'normal';
     const rawGraphics = parsed.settings?.graphicsQuality;
     const graphicsQuality: GraphicsQualityMode = rawGraphics === 'low' ? 'low' : 'normal';
+    const rawMood = parsed.settings?.visualMood;
+    const visualMood: VisualMoodMode = rawMood === 'crisp' ? 'crisp' : 'cozy';
     const hapticsEnabled =
       typeof parsed.settings?.hapticsEnabled === 'boolean'
         ? parsed.settings.hapticsEnabled
@@ -328,7 +334,9 @@ export function loadSaveData(): SaveData | null {
           ? parsed.savingsGoalId
           : SAVINGS_GOALS[0].id,
       activeStationId,
-      mood: typeof parsed.mood === 'number' ? Math.max(20, Math.min(100, parsed.mood)) : 88,
+      mood: typeof parsed.mood === 'number' ? Math.max(0, Math.min(100, Math.round(parsed.mood))) : 85,
+      hunger: typeof parsed.hunger === 'number' ? Math.max(0, Math.min(100, Math.round(parsed.hunger))) : 80,
+      thirst: typeof parsed.thirst === 'number' ? Math.max(0, Math.min(100, Math.round(parsed.thirst))) : 80,
       regularRelations,
       lostFoundHistory: Array.isArray(parsed.lostFoundHistory)
         ? parsed.lostFoundHistory.slice(-20)
@@ -348,6 +356,7 @@ export function loadSaveData(): SaveData | null {
         orderAssistMode,
         textSize,
         graphicsQuality,
+        visualMood,
         hapticsEnabled,
       },
       staffRelations: parsed.staffRelations
@@ -463,7 +472,11 @@ export function loadSaveData(): SaveData | null {
           ? { ...parsed.staffGroupReplies }
           : {},
       mbankingTxns: Array.isArray(parsed.mbankingTxns)
-        ? parsed.mbankingTxns.slice(-25)
+        ? parsed.mbankingTxns.slice(-25).map((txn) =>
+            (txn.category as string | undefined) === 'redeem'
+              ? { ...txn, category: undefined }
+              : txn,
+          )
         : [],
       monthlyBills:
         parsed.monthlyBills &&

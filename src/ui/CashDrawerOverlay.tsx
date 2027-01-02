@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Calculator, Flashlight, HandCoins, RotateCcw, ShieldAlert, Sparkles, Undo2, X } from 'lucide-react';
-import type { PassengerOrder, ResponseToneId } from '../types/game';
+import type { OrderAssistMode, PassengerOrder, ResponseToneId } from '../types/game';
 import { formatRupiah, RUPIAH_DENOMINATIONS } from '../systems/ticketSystem';
 import { getRupiahBreakdown } from '../systems/shopSystem';
 import { drawBillTextureToCanvas } from '../systems/priorityCashSystem';
@@ -11,6 +11,9 @@ import { drawCoinCanvas } from '../systems/quickInquirySystem';
 interface CashDrawerOverlayProps {
   order: PassengerOrder | null;
   changeBills: number[];
+  orderAssistMode?: OrderAssistMode;
+  shiftCashRevenue?: number;
+  shiftQrisRevenue?: number;
   hasCashCounter: boolean;
   uvActive?: boolean;
   drawerMessy?: boolean;
@@ -22,6 +25,7 @@ interface CashDrawerOverlayProps {
   onAddBill: (nominal: number) => void;
   onUndoBill: () => void;
   onClearBills: () => void;
+  onAutoFillChange?: () => void;
   onRequestReplaceTornBill: (tone?: ResponseToneId) => void;
   onClose: () => void;
   tutorialDockedTop?: boolean;
@@ -114,6 +118,9 @@ function CoinCanvasButton({
 export function CashDrawerOverlay({
   order,
   changeBills,
+  orderAssistMode = 'manual',
+  shiftCashRevenue = 0,
+  shiftQrisRevenue = 0,
   hasCashCounter,
   uvActive = false,
   drawerMessy = false,
@@ -125,6 +132,7 @@ export function CashDrawerOverlay({
   onAddBill,
   onUndoBill,
   onClearBills,
+  onAutoFillChange,
   onRequestReplaceTornBill,
   onClose,
   tutorialDockedTop = false,
@@ -135,6 +143,7 @@ export function CashDrawerOverlay({
   const expected = isCashOrder && order ? (isRefund ? order.refundAmount : order.expectedChange) : 0;
   const remaining = expected - totalSelected;
   const suggested = hasCashCounter && expected > 0 ? getRupiahBreakdown(expected) : [];
+  const shiftTotalRevenue = shiftCashRevenue + shiftQrisRevenue;
 
   const receivedBills = order?.cashBillsReceived ?? [];
   const tornBill = order?.tornBill ?? null;
@@ -151,11 +160,11 @@ export function CashDrawerOverlay({
       className={`pointer-events-auto fixed left-1/2 z-20 w-[calc(100%-1.25rem)] max-w-md -translate-x-1/2 overflow-y-auto animate-panel-in rounded-2xl border-2 border-[#c58a2c]/60 bg-[#f4efe4] p-3.5 text-[#182620] shadow-2xl landscape:w-[calc(100%-11.5rem)] landscape:max-w-lg lg:landscape:w-[calc(100%-1.5rem)] lg:landscape:max-w-xl ${
         tutorialDockedTop
           ? order
-            ? 'top-[176px] max-h-[calc(100dvh-15.1rem)] sm:top-[164px] sm:max-h-[calc(100dvh-14.4rem)] landscape:top-[158px] landscape:max-h-[calc(100dvh-10.4rem)] lg:landscape:top-[164px] lg:landscape:max-h-[calc(100dvh-14.6rem)]'
-            : 'top-[116px] max-h-[calc(100dvh-11.5rem)] landscape:top-[112px] landscape:max-h-[calc(100dvh-7.8rem)] lg:landscape:max-h-[calc(100dvh-11.5rem)]'
+            ? 'top-[176px] max-h-[calc(100dvh-17.25rem)] sm:top-[164px] sm:max-h-[calc(100dvh-16.5rem)] landscape:top-[158px] landscape:max-h-[calc(100dvh-12.5rem)] lg:landscape:top-[164px] lg:landscape:max-h-[calc(100dvh-14.6rem)]'
+            : 'top-[116px] max-h-[calc(100dvh-13.5rem)] landscape:top-[112px] landscape:max-h-[calc(100dvh-9.8rem)] lg:landscape:max-h-[calc(100dvh-11.5rem)]'
           : order
-            ? 'top-[114px] max-h-[calc(100dvh-11.25rem)] sm:top-[106px] sm:max-h-[calc(100dvh-10.75rem)] landscape:top-[104px] landscape:max-h-[calc(100dvh-7rem)] lg:landscape:top-[106px] lg:landscape:max-h-[calc(100dvh-11rem)]'
-            : 'top-14 max-h-[calc(100dvh-7.75rem)] landscape:top-14 landscape:max-h-[calc(100dvh-4.25rem)] lg:landscape:max-h-[calc(100dvh-7.75rem)]'
+            ? 'top-[114px] max-h-[calc(100dvh-13.25rem)] sm:top-[106px] sm:max-h-[calc(100dvh-12.75rem)] landscape:top-[104px] landscape:max-h-[calc(100dvh-9.1rem)] lg:landscape:top-[106px] lg:landscape:max-h-[calc(100dvh-11rem)]'
+            : 'top-14 max-h-[calc(100dvh-9.75rem)] landscape:top-14 landscape:max-h-[calc(100dvh-6.35rem)] lg:landscape:max-h-[calc(100dvh-7.75rem)]'
       }`}
     >
       <div className="flex items-center justify-between border-b border-[#1e332b]/12 pb-2">
@@ -181,6 +190,34 @@ export function CashDrawerOverlay({
         >
           <X className="h-4 w-4" />
         </button>
+      </div>
+
+      {/* Real-time Shift Revenue Accumulation (Cash vs QRIS) */}
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-[#1e332b]/12 bg-[#ebe2cf] px-2.5 py-1.5 text-[11px] text-[#3e4e47]">
+        <span className="whitespace-nowrap">
+          Tunai Shift:{' '}
+          <strong className="font-mono tabular-nums text-[#182620]">
+            {formatRupiah(shiftCashRevenue)}
+          </strong>
+        </span>
+        <span aria-hidden="true" className="text-[#1e332b]/30">
+          |
+        </span>
+        <span className="whitespace-nowrap">
+          QRIS:{' '}
+          <strong className="font-mono tabular-nums text-[#182620]">
+            {formatRupiah(shiftQrisRevenue)}
+          </strong>
+        </span>
+        <span aria-hidden="true" className="text-[#1e332b]/30">
+          |
+        </span>
+        <span className="whitespace-nowrap">
+          Total:{' '}
+          <strong className="font-mono tabular-nums text-[#2b7352]">
+            {formatRupiah(shiftTotalRevenue)}
+          </strong>
+        </span>
       </div>
 
       {/* Received Banknotes Visual Check (CanvasTexture style with torn-bill detection) */}
@@ -319,7 +356,9 @@ export function CashDrawerOverlay({
           <Calculator className="h-3.5 w-3.5 shrink-0 text-[#2b7352]" />
           <span className="font-semibold">Saran pecahan:</span>
           <span className="font-mono tabular-nums">
-            {suggested.map((s) => `${s.count}×${s.nominal / 1000}rb`).join(' + ')}
+            {suggested
+              .map((s) => `${s.count}×${s.nominal >= 1000 ? `${s.nominal / 1000}rb` : s.nominal}`)
+              .join(' + ')}
           </span>
         </div>
       )}
@@ -334,11 +373,13 @@ export function CashDrawerOverlay({
             {formatRupiah(totalSelected)}
           </div>
         </div>
-        <div className="text-right text-[11px] font-medium">
+        <div className="flex items-center gap-2 text-right text-[11px] font-medium">
           {!isCashOrder ? (
             <span className="text-[#c7d1cb]">Siap</span>
           ) : remaining === 0 ? (
-            <span className="text-[#78d6a8]">Pas</span>
+            <span className="text-[#78d6a8]">
+              {orderAssistMode === 'auto' && expected > 0 ? 'Pas · Otomatis' : 'Pas'}
+            </span>
           ) : remaining > 0 ? (
             <span className="font-mono tabular-nums text-[#f2c46d]">
               Kurang {formatRupiah(remaining)}
@@ -347,6 +388,15 @@ export function CashDrawerOverlay({
             <span className="font-mono tabular-nums text-[#f0967f]">
               Lebih {formatRupiah(Math.abs(remaining))}
             </span>
+          )}
+          {orderAssistMode === 'auto' && isCashOrder && remaining !== 0 && onAutoFillChange && (
+            <button
+              type="button"
+              onClick={onAutoFillChange}
+              className="min-h-[30px] shrink-0 rounded-lg bg-[#2b7352] px-2.5 text-[10px] font-bold text-[#f4efe4] transition active:scale-95 hover:bg-[#358a63]"
+            >
+              Isi Pas
+            </button>
           )}
         </div>
       </div>

@@ -4,6 +4,7 @@ import {
   STATIONS,
   formatRupiah,
 } from '../systems/ticketSystem';
+import { useModalOpenGuard } from './useModalOpenGuard';
 
 interface CheatSheetModalProps {
   open: boolean;
@@ -11,16 +12,21 @@ interface CheatSheetModalProps {
 }
 
 export function CheatSheetModal({ open, onClose }: CheatSheetModalProps) {
+  const { safeClose, backdropProps, dialogProps } = useModalOpenGuard(open, onClose);
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d1814]/88 p-4"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#0d1814]/88 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Buku Kode dan Tarif Stasiun"
+      {...backdropProps}
     >
-      <div className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#c58a2c]/50 bg-[#f4efe4] text-[#15241e] shadow-2xl">
+      <div
+        className="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#c58a2c]/50 bg-[#f4efe4] text-[#15241e] shadow-2xl"
+        {...dialogProps}
+      >
         <div className="flex items-center justify-between border-b border-[#c9bea6] bg-[#1e332b] px-4 py-3 text-[#f4efe4]">
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#e8c468]">
@@ -30,7 +36,7 @@ export function CheatSheetModal({ open, onClose }: CheatSheetModalProps) {
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={safeClose}
             className="min-h-[44px] min-w-[44px] rounded-xl border border-[#4c6f60] bg-[#15241e] text-base font-bold text-[#f4efe4] active:scale-95"
             aria-label="Tutup"
           >

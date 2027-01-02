@@ -21,7 +21,7 @@ export function TutorialHint({
       ? hasOrderBanner
         ? 'top-[110px] sm:top-[102px] landscape:top-[100px] lg:landscape:top-[102px]'
         : 'top-[52px]'
-      : 'bottom-[62px] sm:bottom-[66px] landscape:bottom-2.5 lg:landscape:bottom-[66px]';
+      : 'bottom-[104px] sm:bottom-[108px] landscape:bottom-[50px] lg:landscape:bottom-[66px]';
 
   const widthClass =
     dockPosition === 'below_banner'

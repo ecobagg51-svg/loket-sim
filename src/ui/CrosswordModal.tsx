@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Newspaper, X } from 'lucide-react';
 import { MINI_TTS_PUZZLES, type MiniTtsPuzzle } from '../systems/deskInteractionSystem';
+import { useModalOpenGuard } from './useModalOpenGuard';
 
 interface CrosswordModalProps {
   dayOfYear: number;
@@ -19,6 +20,7 @@ export function CrosswordModal({
   onSolved,
   onClose,
 }: CrosswordModalProps) {
+  const { safeClose, backdropProps, dialogProps } = useModalOpenGuard(true, onClose);
   const dailyIdx = Math.max(0, dayOfYear - 1) % MINI_TTS_PUZZLES.length;
   const [puzzleIdx, setPuzzleIdx] = useState(dailyIdx);
   const puzzle: MiniTtsPuzzle = useMemo(() => MINI_TTS_PUZZLES[puzzleIdx], [puzzleIdx]);
@@ -66,8 +68,12 @@ export function CrosswordModal({
       role="dialog"
       aria-modal="true"
       aria-label="Koran Pagi & Teka-Teki Silang"
+      {...backdropProps}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border-2 border-[#c58a2c]/60 bg-[#f4efe4] text-[#1e2d26] shadow-2xl">
+      <div
+        className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border-2 border-[#c58a2c]/60 bg-[#f4efe4] text-[#1e2d26] shadow-2xl"
+        {...dialogProps}
+      >
         <div className="flex items-center justify-between border-b border-[#d9ceb8] bg-[#1e332b] px-4 py-3 text-[#f4efe4]">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#c58a2c] text-[#15241e]">
@@ -82,9 +88,9 @@ export function CrosswordModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={safeClose}
             aria-label="Tutup Koran Pagi"
-            className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl border border-[#f4efe4]/20 bg-[#15241e] text-[#f4efe4] active:scale-95"
+            className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-[#f4efe4]/20 bg-[#15241e] text-[#f4efe4] active:scale-95"
           >
             <X className="h-4 w-4" />
           </button>

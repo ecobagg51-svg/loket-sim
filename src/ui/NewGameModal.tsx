@@ -41,16 +41,16 @@ const ASSIST_CHOICES: Array<{
   note: string;
 }> = [
   {
-    value: 'suggest',
-    label: 'Saran',
-    sub: 'Disarankan',
-    note: 'Monitor menandai kolom yang sesuai dan yang perlu dipilih.',
-  },
-  {
     value: 'auto',
     label: 'Otomatis',
     sub: 'Default',
     note: 'Kolom monitor terisi otomatis mengikuti pesanan penumpang.',
+  },
+  {
+    value: 'suggest',
+    label: 'Saran',
+    sub: 'Panduan',
+    note: 'Monitor menandai kolom yang sesuai dan yang perlu dipilih.',
   },
   {
     value: 'manual',
@@ -78,7 +78,7 @@ export function NewGameModal({
   const [confirmingOverwrite, setConfirmingOverwrite] = useState<boolean>(false);
 
   const selectedAssist =
-    ASSIST_CHOICES.find((item) => item.value === orderAssistMode) ?? ASSIST_CHOICES[1];
+    ASSIST_CHOICES.find((item) => item.value === orderAssistMode) ?? ASSIST_CHOICES[0];
 
   const handleSubmit = () => {
     if (hasSave && !confirmingOverwrite) {

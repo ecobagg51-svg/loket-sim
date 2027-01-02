@@ -71,7 +71,7 @@ export const SHOP_ITEMS: ShopItem[] = [
 ];
 
 export function getRupiahBreakdown(amount: number): Array<{ nominal: number; count: number }> {
-  const denoms = [100000, 50000, 20000, 10000, 5000, 2000, 1000];
+  const denoms = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500];
   let rem = Math.max(0, Math.round(amount));
   const result: Array<{ nominal: number; count: number }> = [];
   for (const d of denoms) {

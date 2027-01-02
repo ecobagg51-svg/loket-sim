@@ -21,6 +21,7 @@ const FOOD_BG_MAP: Record<string, string> = {
   ayam_geprek: 'bg-[#f9dfd6]',
   mie_ayam: 'bg-[#faeccd]',
   bakso_kuah: 'bg-[#f6e5d5]',
+  bakso_kuah_sapi: 'bg-[#f6e5d5]',
   mie_ayam_bakso: 'bg-[#f8e1cf]',
   kue_lapis_daerah: 'bg-[#f7e4df]',
   bakpia_wingko: 'bg-[#f6e9d2]',
@@ -205,6 +206,7 @@ function renderFoodSvg(id: string) {
       );
 
     case 'bakso_kuah':
+    case 'bakso_kuah_sapi':
       return (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
           <path d="M25 17c-2-3 2-5 0-8M33 15c-2-3 2-5 0-8M41 18c-2-3 2-5 0-8" fill="none" stroke="#b8a898" strokeWidth="2" strokeLinecap="round" />
